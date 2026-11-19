@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="es">
+<body>
+<section th:fragment="content" class="spring-management" aria-label="Gestión de pacientes">
+  <div class="section-heading"><div><h1>Pacientes</h1><p>La información de las personas que registras en tu cuenta.</p></div>
+    <button type="button" class="btn btn-outline-primary" data-spring-refresh>Actualizar pacientes</button></div>
+  <p th:if="${error}" th:text="${error}" class="message error" role="alert"></p>
+  <p th:if="${!notice.isEmpty()}" th:text="${notice}" class="message success" role="status"></p>
+  <details class="surface spring-new" th:open="${error != null}" data-spring-create>
+    <summary th:text="${draft.revision == 0 ? 'Nuevo paciente' : 'Revisar edición pendiente'}">Nuevo paciente</summary>
+    <div th:replace="~{workspace :: patientForm(${draft})}"></div>
+  </details>
+  <label class="search">Buscar paciente<input type="search" class="form-control" data-spring-search placeholder="Escribe un nombre"></label>
+  <p th:if="${patients.isEmpty()}">Aún no has registrado pacientes en esta cuenta.</p>
+  <div class="patient-grid medicine-grid">
+  <article th:each="patient : ${patients}" class="surface patient-card" data-spring-patient>
+    <div class="avatar" th:attr="data-photo-subject=${'patient:'+patient.id}" th:text="${patient.initials()}"></div>
+    <h2 th:text="${patient.nombre}">Paciente</h2>
+    <p><span th:text="${patient.edad}">0</span> años · <span th:text="${activeTreatmentCounts.getOrDefault(patient.id,0)}">0</span> tratamientos activos</p>
+    <p class="muted">Contacto: <span th:text="${patient.contactoEmergencia}">Contacto</span></p>
+    <p th:text="${patient.notas}">Notas</p>
+    <div class="surface-actions"><button type="button" class="btn btn-outline-primary" data-action="photo-patient" th:attr="data-id=${patient.id},data-photo-name=${patient.nombre}">Foto</button></div>
+    <details class="spring-edit"><summary>Editar paciente</summary><div th:replace="~{workspace :: patientForm(${patient})}"></div></details>
+    <details><summary>Dar de baja</summary>
+    <form data-spring-path="patients/delete">
+      <input type="hidden" name="id" th:value="${patient.id}">
+      <input type="hidden" name="revision" th:value="${patient.revision}">
+      <input type="hidden" name="mutationId" th:value="${patient.mutationId}">
+      <label><input type="checkbox" required> Confirmo la baja si no tiene tratamientos ni historial.</label>
+      <button type="submit" class="text-button danger">Confirmar baja</button>
+    </form></details>
+  </article>
+  </div>
+  <section class="surface spring-review"><h2>Revisión de registros</h2>
+    <p>Busca horarios vencidos todavía pendientes y registros repetidos. No modifica tratamientos ni confirma tomas u omisiones.</p>
+    <form data-spring-path="supervision"><button type="submit" class="btn btn-primary">Revisar registros</button></form>
+    <div th:if="${report != null}" role="status" data-spring-report>
+      <p th:if="${report.findings.isEmpty()}">La revisión no encontró pendientes vencidas ni repeticiones entre los registros consultados.</p>
+      <ul th:unless="${report.findings.isEmpty()}"><li th:each="finding : ${report.findings}" th:text="${finding.description}">Observación</li></ul>
+      <details><summary>Ver trazabilidad de la revisión</summary>
+        <p>Revisión <code th:text="${report.runId}"></code> · <span th:text="${report.state}"></span></p>
+        <div class="spring-trace" tabindex="0" role="region" aria-label="Traza de agentes; permite desplazamiento horizontal"><table><caption>Mensajes entre coordinador y agentes reactivos</caption>
+          <thead><tr><th>Emisor</th><th>Destino</th><th>Acción</th><th>Referencia u objetivo</th></tr></thead>
+          <tbody><tr th:each="message : ${report.trace}"><td th:text="${message.sender}"></td><td th:text="${message.recipient}"></td><td th:text="${message.kind}"></td><td th:text="${message.reference}"></td></tr></tbody>
+        </table></div>
+      </details>
+    </div>
+  </section>
+</section>
+<form th:fragment="patientForm(form)" th:with="formKey=${#ids.seq('spring-form-')}" data-spring-path="patients" class="spring-patient-form">
+  <input type="hidden" name="id" th:value="${form.id}">
+  <input type="hidden" name="revision" th:value="${form.revision}">
+  <input type="hidden" name="mutationId" th:value="${form.mutationId}">
+  <div class="spring-field"><label th:for="${formKey+'-name'}">Nombre completo</label><input th:id="${formKey+'-name'}" class="form-control" name="nombre" required maxlength="120" th:value="${form.nombre}"></div>
+  <div class="spring-field"><label th:for="${formKey+'-age'}">Edad</label><input th:id="${formKey+'-age'}" class="form-control" name="edad" type="number" min="0" max="130" required th:value="${form.edad}"></div>
+  <div class="spring-field"><label th:for="${formKey+'-contact'}">Contacto de emergencia</label><input th:id="${formKey+'-contact'}" class="form-control" name="contactoEmergencia" required maxlength="200" th:value="${form.contactoEmergencia}"></div>
+  <div class="spring-field"><label th:for="${formKey+'-notes'}">Notas</label><textarea th:id="${formKey+'-notes'}" class="form-control" name="notas" maxlength="4000" rows="3" th:text="${form.notas}"></textarea></div>
+  <button type="submit" class="btn btn-primary">Guardar paciente</button>
+</form>
+</body></html>

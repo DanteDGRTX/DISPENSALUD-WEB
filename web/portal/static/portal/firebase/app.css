@@ -15,3 +15,10 @@ html.large-type{font-size:19px}
 
 /* Contextual action icons retain their text labels. */
 .web-workspace .desktop-nav .icon,.web-workspace .panel-refresh .icon{color:#5acaff}.web-workspace .text-button{display:inline-flex;align-items:center;gap:8px}.web-workspace .btn>.icon,.web-workspace .text-button>.icon{width:18px;height:18px}
+
+
+.spring-management>.surface,.spring-management>article{margin-block:1rem}.spring-patient-form{display:grid;gap:1rem;margin-block:1rem}.spring-patient-form label{display:grid;gap:.4rem}.spring-management details{margin-block:1rem}.spring-management form[data-spring-path="patients/delete"]{display:grid;gap:.8rem;margin-top:1rem}.spring-management [aria-busy="true"]{opacity:.7}
+
+.spring-management details>summary{cursor:pointer;color:var(--cyan,#4acbff);font-weight:700;padding:.6rem 0}.spring-management .spring-new,.spring-management .spring-review{margin-block:1.2rem}.spring-management .spring-patient-form{display:grid;gap:1rem;margin-block:1rem}.spring-management .spring-trace{overflow-x:auto;max-width:100%}.spring-management .spring-trace table{width:100%;font-size:.85rem}.spring-management .spring-trace td{overflow-wrap:anywhere;max-width:22rem}.spring-management code{overflow-wrap:anywhere}.spring-management [hidden]{display:none!important}
+
+.spring-management .spring-field{display:grid;gap:.35rem}.spring-management .spring-trace table{min-width:42rem;border-collapse:collapse}.spring-management .spring-trace th,.spring-management .spring-trace td{padding:.45rem .65rem;text-align:left;vertical-align:top}.spring-management .spring-trace caption{color:var(--muted,#9fb2c6);padding:.65rem 0;caption-side:top;text-align:left}.spring-management .spring-trace:focus-visible{outline:2px solid #4acbff;outline-offset:3px}
