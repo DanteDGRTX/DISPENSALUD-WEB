@@ -3,9 +3,11 @@ import {readFile} from 'node:fs/promises';
 import postcss from 'postcss';
 await build({entryPoints: ['frontend/main.js'], bundle: true, format: 'esm', target: ['es2020'], minify: true,
   outfile: 'portal/static/portal/firebase/app.js', legalComments: 'eof'});
+await build({entryPoints:['frontend/inventory/standalone.jsx'],bundle:true,format:'esm',target:['es2022'],minify:true,
+  outfile:'portal/static/portal/firebase/inventory-client.js',legalComments:'eof'});
 // Reuse the original web panel styles without letting their global rules alter
 // the original landing/header/account layout. No Android screen styles are used.
-const panelSources=['portal/static/portal/vendor/bootstrap.min.css','portal/static/portal/app.css','portal/static/portal/product/panel.css'];
+const panelSources=['portal/static/portal/vendor/bootstrap.min.css','portal/static/portal/app.css','portal/static/portal/product/panel.css','frontend/inventory/inventory.css'];
 const root=postcss.parse((await Promise.all(panelSources.map(file=>readFile(file,'utf8')))).join('\n'));
 root.walkRules(rule=>{
   let parent=rule.parent;

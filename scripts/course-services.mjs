@@ -62,6 +62,12 @@ export async function startServices({port=8005,management=8091,supervision=8092,
     const django=launch('django',python,['manage.py','runserver',`127.0.0.1:${port}`,'--noreload'],web);
     await ready(django,`http://127.0.0.1:${port}/salud/`);
     return {base:`http://localhost:${port}`,management:`http://127.0.0.1:${management}`,stop,startSupervision,
-      stopSupervision:()=>stopOwned(supervisor),output};
+      stopSupervision:()=>stopOwned(supervisor),output,
+      async seedInventory(uid){
+        if(!emulator)throw Error('No se generan cuentas administrativas fuera del emulador local.');
+        const seed=launch('inventory-demo',python,['manage.py','seed_inventory_demo','--uid',uid,'--output',resolve(output,'administracion-ficticia.json')],web);
+        const code=await new Promise((done,reject)=>{seed.once('exit',done);seed.once('error',reject);});
+        if(code!==0)throw Error('No se pudo preparar el inventario ficticio local.');
+      }};
   }catch(error){await stop();throw error;}
 }

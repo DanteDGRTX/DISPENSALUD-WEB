@@ -7,6 +7,7 @@ const paths = {
   home: '<path d="m3 10 9-7 9 7v10H3Z"/><path d="M9 20v-7h6v7"/>',
   person: '<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',
   pill: '<path d="m9 5 10 10M5 9l4-4a7 7 0 0 1 10 10l-4 4A7 7 0 0 1 5 9Z"/>',
+  box: '<path d="m3 7 9-4 9 4v10l-9 4-9-4Zm0 0 9 4 9-4M12 11v10M7 5l10 4"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   activity: '<path d="M4 4v16h16M7 14l4-5 4 3 5-7"/>',
   alert: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>',
@@ -18,7 +19,7 @@ const paths = {
   refresh: '<path d="M20 7a8 8 0 0 0-14-2L3 8m0-5v5h5m-4 9a8 8 0 0 0 14 2l3-3m0 5v-5h-5"/>',
 };
 export const svg = name => `<svg class="icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] ?? paths.person}</svg>`;
-export const navigationIcon = {panel:'home',patients:'person',treatments:'pill',history:'history',alerts:'alert',device:'device',profile:'person'};
+export const navigationIcon = {panel:'home',patients:'person',treatments:'pill',inventory:'box',history:'history',alerts:'alert',device:'device',profile:'person'};
 
 export function roleChoices(current) {
   return `<fieldset class="role-choices"><legend>Tu perfil</legend><div class="role-cards">${['Usuario','Cuidador'].map(role => `<label class="role-card"><input type="radio" name="profile" value="${role}" ${current === role ? 'checked' : ''} required>${image(role === 'Usuario' ? 'profile_user.svg' : 'profile_caregiver.svg','profile-illustration')}<strong>${role}</strong><small>${role === 'Usuario' ? 'Consultar y organizar tus horarios.' : 'Organizar y acompañar.'}</small></label>`).join('')}</div></fieldset>`;

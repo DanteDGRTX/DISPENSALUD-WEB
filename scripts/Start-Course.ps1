@@ -27,7 +27,7 @@ try {
     }
     Push-Location $webRoot
     try {
-        if (-not (Test-Path -LiteralPath 'node_modules\firebase\package.json')) { & npm ci --no-audit --no-fund; if ($LASTEXITCODE) { throw 'Falló npm ci.' } }
+        if (-not (Test-Path -LiteralPath 'node_modules\firebase\package.json') -or -not (Test-Path -LiteralPath 'node_modules\react\package.json')) { & npm ci --no-audit --no-fund; if ($LASTEXITCODE) { throw 'Falló npm ci.' } }
         & npm run build
         if ($LASTEXITCODE) { throw 'Falló el build frontend.' }
     } finally { Pop-Location }
@@ -44,9 +44,12 @@ try {
             if (Get-NetTCPConnection -LocalPort $servicePort -State Listen -ErrorAction SilentlyContinue) { throw "Puerto emulador $servicePort ocupado; no se reutiliza un proceso ajeno." }
         }
         $firebase=Join-Path $webRoot 'node_modules\firebase-tools\lib\bin\firebase.js'
+        $demoData=Join-Path $webRoot 'build\course-emulators'
+        $demoFlags=@('--export-on-exit',$demoData)
+        if (Test-Path -LiteralPath (Join-Path $demoData 'firebase-export-metadata.json')) { $demoFlags+=@('--import',$demoData) }
         $command='node "{0}" --port {1} --emulators' -f $runtime,$Port
         Push-Location $webRoot
-        try { & node $firebase emulators:exec --config firebase.test.json --project demo-dispensalud-web --only auth,firestore $command } finally { Pop-Location }
+        try { & node $firebase emulators:exec --config firebase.test.json --project demo-dispensalud-web --only auth,firestore @demoFlags $command } finally { Pop-Location }
     } else { & node $runtime --port $Port }
     if ($LASTEXITCODE) { throw 'La integración terminó con un error. Consulta web/build/course-local/.' }
 } finally { $env:JAVA_HOME=$previousJava }

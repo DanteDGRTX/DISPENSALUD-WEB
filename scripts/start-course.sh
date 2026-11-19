@@ -19,11 +19,14 @@ command -v node >/dev/null
 if [[ "$skip_build" == false ]]; then command -v mvn >/dev/null; mvn -B -ntp -f spring/pom.xml verify; fi
 if [[ ! -x web/.venv/bin/python ]]; then python3 -m venv web/.venv; fi
 web/.venv/bin/python -m pip install -r web/requirements.txt
-(cd web && if [[ ! -d node_modules/firebase ]]; then npm ci --no-audit --no-fund; fi; npm run build)
+(cd web && if [[ ! -d node_modules/firebase || ! -d node_modules/react ]]; then npm ci --no-audit --no-fund; fi; npm run build)
 if [[ "$emulators" == true ]]; then
   printf -v command 'node %q --port %q --emulators' "$project_root/scripts/course-runtime.mjs" "$port"
   cd web
-  exec node node_modules/firebase-tools/lib/bin/firebase.js emulators:exec --config firebase.test.json --project demo-dispensalud-web --only auth,firestore "$command"
+  demo_data="$project_root/web/build/course-emulators"
+  demo_flags=(--export-on-exit "$demo_data")
+  if [[ -f "$demo_data/firebase-export-metadata.json" ]]; then demo_flags+=(--import "$demo_data"); fi
+  exec node node_modules/firebase-tools/lib/bin/firebase.js emulators:exec --config firebase.test.json --project demo-dispensalud-web --only auth,firestore "${demo_flags[@]}" "$command"
 else
   exec node scripts/course-runtime.mjs --port "$port"
 fi

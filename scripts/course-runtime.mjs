@@ -7,11 +7,12 @@ const args=process.argv.slice(2),port=Number(args.includes('--port')?args[args.i
 if(!Number.isInteger(port)||port<1024||port>65535)throw Error('Puerto inválido.');
 const emulator=args.includes('--emulators');
 const services=await startServices({port,emulator,output:resolve(web,'build/course-local')});
-try { if(emulator)await seedCourseDemo(services.output); }
+try { if(emulator){const account=await seedCourseDemo(services.output);await services.seedInventory(account.uid);} }
 catch(error){await services.stop();throw error;}
 const startedAt=new Date(Date.now()-process.uptime()*1000).toISOString();
 await writeFile(resolve(services.output,'runtime.json'),JSON.stringify({pid:process.pid,startedAt,port,emulator,script:resolve(root,'scripts/course-runtime.mjs')},null,2));
 console.log(`Dispensalud local: ${services.base} · Pacientes usa Spring MVC; supervisión en servicio separado.`);
+console.log(`Inventario React/Django: ${services.base}/inventario/ · Administración: ${services.base}/administracion/`);
 console.log(emulator?'EMULADORES: solo cuentas y datos ficticios.':'FIREBASE REAL: las operaciones de tu cuenta se guardan en el proyecto existente.');
 console.log('Ctrl+C detiene únicamente los procesos iniciados por este comando.');
 let stopping=false;

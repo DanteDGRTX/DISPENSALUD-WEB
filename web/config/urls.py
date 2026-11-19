@@ -1,4 +1,5 @@
-from django.urls import path
+from django.contrib import admin
+from django.urls import include, path
 
 from portal import views, firebase_views as firebase
 from portal.private_photos import views as photos
@@ -6,6 +7,9 @@ from portal import spring_proxy
 
 
 urlpatterns = [
+    path("administracion/", admin.site.urls),
+    path("api/inventory/v1/", include("inventory.urls")),
+    path("inventario/", firebase.shell, {"page": "inventory"}, name="inventory"),
     path("gestion/", firebase.shell, {"page": "patients"}, name="spring_management"),
     path("api/spring/<path:endpoint>", spring_proxy.forward),
     path("api/photos/v1/", photos.index),
