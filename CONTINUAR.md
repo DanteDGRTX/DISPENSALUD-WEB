@@ -2,6 +2,25 @@
 
 ## Estado actual · 23 de noviembre de 2026
 
+Actualización vigente de Git/PR: el propietario publicó la web en
+`feat/cps-ci-sonar-docs`, `5ea0763`, y Android en `feature/android-ai-draft`,
+`b6a7f6d`. Ambos worktrees quedaron limpios tras la publicación. Creó `main` web
+desde `bb6a8ac` y abrió web PR #2 hacia `main` y Android PR #3 hacia `master`.
+Los dos PR estaban abiertos, sin conflictos y sin revisiones al consultarlos.
+Actions web 45195282103 pasó estáticos, build y pruebas/cobertura, pero falló
+integración por overflow móvil del historial (19/20). Se reprodujo en Chromium
+Linux aislado: 398/390 px; al continuar apareció panel A+ 405/390 px. El ajuste
+de columnas de fechas y accesos rápidos ampliados pasó las cuatro pruebas de
+diseño Linux. Hay corrección local pendiente de commit/push del propietario;
+no fusionar el PR web como si ese Actions hubiera aprobado. Ver el reporte Lab14.
+Las instrucciones antiguas de publicación que siguen son historial; no repetir
+la creación de rama ni el commit grande ya publicado. No se ha verificado una
+ejecución del job Jenkins. El propietario confirmó proyecto Sonar y credenciales,
+y priorizó repositorios y APK. APK HTTPS listo en
+`C:\Users\Admin\Downloads\DispenSalud-actualizacion-2026-11-23\DispenSalud-HTTPS-b6a7f6d.apk`;
+el propietario confirmó que todavía no lo instaló en su celular. No editar
+Android desde aquí ni ejecutar los wrappers/SSH de AWS desde herramientas.
+
 AWS: el propietario ejecuta las operaciones. Amplió manualmente su EC2 a
 m7i-flex.large/8 GiB y gp3/50 GiB. Ejecutó Preparar → ConfigurarIA → Activar
 y compartió PREPARADA, IA configurada y ACTIVA con los tres servicios arrancados.

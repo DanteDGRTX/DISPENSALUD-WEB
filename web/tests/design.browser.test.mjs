@@ -118,7 +118,7 @@ test('web responsive navigation, alerts, profile resources and history filters r
       await route(path);
       if(size==='mobile')await expect(page.locator('.workspace-menu')).toBeVisible();
       const layout=await page.evaluate(()=>({width:document.documentElement.scrollWidth,viewport:innerWidth,broken:[...document.images].filter(i=>i.complete&&!i.naturalWidth).length,fixedBottom:[...document.querySelectorAll('nav')].some(nav=>getComputedStyle(nav).position==='fixed'&&getComputedStyle(nav).bottom==='0px')}));
-      assert(layout.width<=layout.viewport,path+' horizontal overflow');assert.equal(layout.broken,0);assert.equal(layout.fixedBottom,false);
+      assert(layout.width<=layout.viewport,path+' horizontal overflow: '+JSON.stringify(layout));assert.equal(layout.broken,0);assert.equal(layout.fixedBottom,false);
       if(size==='mobile')await screenshot('firebase-'+path.split('/')[1]+'-mobile');
     }
     if(size==='mobile'){

@@ -9,6 +9,28 @@ no se ha ejecutado todavía el análisis del proyecto en Sonar remoto.
 Este es un reporte técnico para reunir evidencias; no sustituye la monografía,
 la revisión cruzada de compañeros ni las entregas originales de los sprints.
 
+## Comprobación de los PR en GitHub · 23/11/2026
+
+El propietario publicó web `5ea0763` y Android `b6a7f6d`, y abrió los PR
+[web #2](https://github.com/DanteDGRTX/DISPENSALUD-WEB/pull/2) hacia `main` y
+[Android #3](https://github.com/DanteDGRTX/DISPENSALUD-ANDROID/pull/3) hacia `master`.
+Ambos estaban abiertos y sin conflictos al consultarlos; aún no tenían revisiones.
+
+El [primer Actions del PR web](https://github.com/DanteDGRTX/DISPENSALUD-WEB/actions/runs/45195282103)
+pasó instalación, comprobaciones estáticas, compilación y pruebas/cobertura.
+La integración pasó 19 de 20 casos: falló el ancho móvil de `/historial/`.
+Por ese fallo se omitió el empaquetado; no es una ejecución aprobada.
+
+La reproducción con Chromium Linux midió 398 px de contenido en un viewport de
+390 px. Se ajustaron las columnas de filtros a `minmax(0,1fr)`. Al continuar,
+apareció otro desbordamiento de 405 px en el panel con A+; sus accesos rápidos
+pasan a una columna con texto ampliado en móvil. Las cuatro pruebas de diseño
+y navegación pasaron localmente con ambos ajustes y emuladores ficticios.
+La prueba conserva sus aserciones de ancho y ahora informa medidas en el error.
+Evidencia ignorada: `build/ci/responsive-linux/`. Falta publicar esta corrección
+y confirmar el resultado del nuevo Actions antes de considerar aprobado el PR.
+Esto no sustituye Jenkins/Sonar remotos, revisiones humanas ni actualización AWS.
+
 ## Resultado de pruebas
 
 Última ejecución completa: `web/.venv/Scripts/python.exe scripts/ci.py all`.
