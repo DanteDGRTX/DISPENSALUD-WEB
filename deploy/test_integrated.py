@@ -7,6 +7,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+import zipfile
 from unittest.mock import patch, Mock
 
 sys.path.insert(0, str(Path(__file__).parent / "integrated"))
@@ -180,3 +181,113 @@ class IntegratedUpdateTests(unittest.TestCase):
         self.assertNotIn("abc123", output)
         self.assertNotIn("AQ.", output)
         self.assertIn("/home/ubuntu", output)
+
+
+class DeploymentStateTests(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.config = Path(self.folder.name)
+        self.old_sha, self.new_sha = "a" * 64, "b" * 64
+        self.legacy = self.config / "integrated-update.json"
+        self.original = {"phase": "active", "sha256": self.old_sha,
+                         "release": "/srv/dispensalud-web/releases/old", "backup": "preserved"}
+        self.legacy.write_text(json.dumps(self.original))
+
+    def test_old_commands_and_existing_package_keep_legacy_record(self):
+        self.assertEqual(update.deployment_state_path(self.config), self.legacy)
+        self.assertEqual(update.deployment_state_path(self.config, self.old_sha), self.legacy)
+
+    def test_next_package_gets_independent_state_without_changing_previous(self):
+        previous = self.legacy.read_bytes()
+        next_path = update.deployment_state_path(self.config, self.new_sha)
+        self.assertFalse(next_path.exists())
+        next_path.write_text(json.dumps({"phase": "prepared", "sha256": self.new_sha}))
+        self.assertEqual(update.deployment_state_path(self.config, self.new_sha), next_path)
+        self.assertEqual(self.legacy.read_bytes(), previous)
+        self.assertEqual(json.loads(self.legacy.read_text()), self.original)
+
+    def test_scoped_state_takes_priority_when_legacy_record_has_other_version(self):
+        scoped = self.config / ("integrated-update-" + self.new_sha + ".json")
+        scoped.write_text(json.dumps({"phase": "rolled-back", "sha256": self.new_sha}))
+        self.assertEqual(update.deployment_state_path(self.config, self.new_sha), scoped)
+
+    def test_wrong_package_record_is_rejected(self):
+        scoped = self.config / ("integrated-update-" + self.new_sha + ".json")
+        scoped.write_text(json.dumps({"phase": "active", "sha256": self.old_sha}))
+        with self.assertRaisesRegex(update.UpdateError, "otro paquete"):
+            update.deployment_state_path(self.config, self.new_sha)
+
+    def test_invalid_identifiers_cannot_select_paths(self):
+        for value in ["../other", "A" * 64, "b" * 63, "", "b" * 65]:
+            with self.subTest(value=value), self.assertRaises(update.UpdateError):
+                update.deployment_state_path(self.config, value)
+
+    def test_state_symlink_is_rejected(self):
+        with patch.object(Path, "is_symlink", return_value=True):
+            with self.assertRaisesRegex(update.UpdateError, "enlace"):
+                update.deployment_state_path(self.config, self.new_sha)
+
+    def test_selected_package_mismatch_is_rejected_before_extraction(self):
+        installer = object.__new__(update.Installer)
+        installer.deployment = self.new_sha
+        with patch.object(update, "checked_archive") as check:
+            with self.assertRaisesRegex(update.UpdateError, "no coincide"):
+                installer.prepare(self.config / "runtime.tar.gz", self.old_sha)
+        check.assert_not_called()
+
+
+class AndroidDownloadTests(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.root = Path(self.folder.name)
+        self.sha = "c" * 64
+        self.release = self.root / "releases" / ("cps-ai-" + self.sha[:12])
+        (self.release / "web/staticfiles/portal").mkdir(parents=True)
+        self.source = self.root / "phone.apk"
+        with zipfile.ZipFile(self.source, "w") as archive:
+            archive.writestr("AndroidManifest.xml", "fixture")
+            archive.writestr("classes.dex", "fixture")
+        self.apk_sha = update.digest(self.source)
+        self.installer = object.__new__(update.Installer)
+        self.installer.state = {"phase": "prepared", "sha256": self.sha, "release": str(self.release)}
+        self.installer.state_path = self.root / "state.json"
+        patcher = patch.object(update, "BASE", self.root)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_public_binary_is_exact_and_does_not_enter_application_source(self):
+        self.installer.publish_apk(self.source, self.apk_sha)
+        target = self.release / "web/staticfiles/portal/downloads" / ("dispensalud-" + self.apk_sha[:12] + ".apk")
+        self.assertEqual(target.read_bytes(), self.source.read_bytes())
+        self.assertTrue(self.installer.state["androidApk"]["url"].startswith("https://www.dispensalud.site/static/"))
+        self.assertFalse((self.release / "web/portal/static/portal/downloads").exists())
+
+    def test_same_active_apk_is_idempotent_and_different_one_is_rejected(self):
+        self.installer.publish_apk(self.source, self.apk_sha)
+        self.installer.state["phase"] = "active"
+        self.installer.publish_apk(self.source, self.apk_sha)
+        with zipfile.ZipFile(self.source, "a") as archive:
+            archive.writestr("new-resource", "another-version")
+        with self.assertRaisesRegex(update.UpdateError, "release preparada nueva"):
+            self.installer.publish_apk(self.source, update.digest(self.source))
+
+    def test_hash_mismatch_cannot_publish(self):
+        with self.assertRaisesRegex(update.UpdateError, "Hash"):
+            self.installer.publish_apk(self.source, "0" * 64)
+        self.assertNotIn("androidApk", self.installer.state)
+
+    def test_non_apk_file_is_rejected(self):
+        self.source.write_bytes(b"not an apk")
+        with self.assertRaisesRegex(update.UpdateError, "APK valido"):
+            self.installer.publish_apk(self.source, update.digest(self.source))
+        self.assertNotIn("androidApk", self.installer.state)
+
+    def test_unprepared_or_unrecognized_release_cannot_publish(self):
+        self.installer.state["phase"] = "preparing"
+        with self.assertRaises(update.UpdateError):
+            self.installer.publish_apk(self.source, self.apk_sha)
+        self.installer.state.update(phase="prepared", release=str(self.root / "unrelated"))
+        with self.assertRaisesRegex(update.UpdateError, "no reconocida"):
+            self.installer.publish_apk(self.source, self.apk_sha)

@@ -2,6 +2,46 @@
 
 ## Estado actual · 23 de noviembre de 2026
 
+Prioridad explícita: servidor/Internet y APK disponible. El propietario decidió
+OMITIR las pruebas en su celular; no volver a exigirlas como condición del cierre
+de despliegue. No consta que haya instalado el APK. Revisiones de compañeros,
+fusiones, Jenkins/Sonar y entregables van después.
+
+El propietario ejecutó correctamente `Aws-Manual.ps1 -Paso Actualizar -Apk ...`.
+Release activa: `/srv/dispensalud-web/releases/cps-ai-c0d1b7bb0081`.
+SHA-256: c0d1b7bb0081b348b600f4b9eb9db3b4f38c4b1b33e5ea7436d7061e6eefcac7.
+Anterior: `/srv/dispensalud-web/releases/cps-ai-ccd60dd95afc`.
+Respaldo: `/srv/dispensalud-web/backups/20261123T172851Z-c0d1b7bb0081-f2f643`.
+Estado compartido por el propietario: phase active, current coincide, tres
+servicios de aplicación y nginx activos, salud pública status ok. IA existente
+conservada; migraciones aplicadas con respaldo.
+
+Comprobación independiente posterior por HTTPS: 30/30 correctas. Salud, páginas
+públicas, acceso administrativo, redirección HTTP a HTTPS y protección de APIs
+sin sesión correctos. Los 12 JS/CSS publicados coinciden por SHA-256 con el
+manifiesto del paquete; el HTML usa la versión 20261123-integrado. GET de IA
+devuelve 405 esperado, lo que no equivale a ejecutar inferencia autenticada.
+El recorrido autenticado Android/IA contra HTTPS previo fue reportado por
+Antigravity; no se repitió en esta comprobación pública.
+
+APK HTTPS b6a7f6d PUBLICADO y descargado completamente para verificarlo:
+https://www.dispensalud.site/static/portal/downloads/dispensalud-a49d3b63d268.apk
+27 502 987 bytes; SHA-256
+a49d3b63d26851fce0590134eaf8be8c0998335ace4f2247a916725fc0d48e59.
+Evidencia local ignorada: build/ci/aws-update-linux/public-https-validation.json
+y owner-active-state.json. La publicación no instala la app en el celular.
+
+El instalador conserva un registro por SHA-256 y los respaldos anteriores. El
+paquete original ccd60dd95afc está en build/ci/preserved/ccd60dd95afc. Validación
+local previa: 78 pruebas Django, 76 de utilidades, cinco escenarios PowerShell y
+ciclos Linux con servicios reales/reversión (systemctl simulado en local).
+Nuevo código de actualización y versión de caché aún pendientes de commit.
+El propietario ejecuta los comandos remotos; no ejecutar wrappers AWS ni SSH
+desde herramientas del agente. No repetir el despliegue ya completado.
+
+Los apartados siguientes conservan el historial anterior; ante diferencias,
+prevalece el estado de despliegue y la prioridad registrados arriba.
+
 Actualización vigente de Git/PR: el propietario publicó la web en
 `feat/cps-ci-sonar-docs`, `5ea0763`, y Android en `feature/android-ai-draft`,
 `b6a7f6d`. Ambos worktrees quedaron limpios tras la publicación. Creó `main` web

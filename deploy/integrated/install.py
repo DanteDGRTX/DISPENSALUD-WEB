@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 import getpass
 import hashlib
 import http.client
+import io
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -17,6 +18,7 @@ import subprocess
 import sys
 import tarfile
 import time
+import zipfile
 
 BASE = Path("/srv/dispensalud-web")
 CFG = Path("/etc/dispensalud-web")
@@ -38,6 +40,26 @@ def require(condition, message):
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def deployment_state_path(config, deployment=None):
+    legacy = config / "integrated-update.json"
+    if deployment is None:
+        return legacy
+    require(re.fullmatch(r"[a-f0-9]{64}", deployment or ""), "Identificador de despliegue invalido.")
+    scoped = config / ("integrated-update-" + deployment + ".json")
+    for path in [scoped, legacy]:
+        require(not path.is_symlink(), "El registro de despliegue no puede ser un enlace.")
+        if path.exists():
+            require(path.is_file(), "El registro de despliegue debe ser un archivo regular.")
+            state = json.loads(path.read_text())
+            require(isinstance(state, dict), "Registro de despliegue invalido.")
+            if path == scoped:
+                require(state.get("sha256") == deployment, "El registro pertenece a otro paquete.")
+                return scoped
+            if state.get("sha256") == deployment:
+                return legacy
+    return scoped
 
 
 def read_env(path):
@@ -242,7 +264,7 @@ def smoke(port):
 
 
 class Installer:
-    def __init__(self):
+    def __init__(self, deployment=None):
         require(sys.platform == "linux" and os.geteuid() == 0, "Ejecutar en Ubuntu mediante sudo python3.")
         require((3, 14, 4) <= sys.version_info[:3] < (3, 15), "Se requiere el Python 3.14.4+ revisado.")
         require(BASE.is_dir() and not BASE.is_symlink(), "Falta el directorio de la instalacion existente.")
@@ -250,7 +272,8 @@ class Installer:
         require((BASE / "shared").is_dir() and not (BASE / "shared").is_symlink(), "Datos persistentes no reconocidos.")
         import pwd
         self.account = pwd.getpwnam("dispensalud-web")
-        self.state_path = CFG / "integrated-update.json"
+        self.deployment = deployment
+        self.state_path = deployment_state_path(CFG, deployment)
         self.state = json.loads(self.state_path.read_text()) if self.state_path.exists() else {}
         self.log = CFG / "integrated-update.log"
         os.umask(0o077)
@@ -306,6 +329,7 @@ class Installer:
                                              "PYTHONNOUSERSITE": "1", "PYTHONUNBUFFERED": "1"}, user=True)
 
     def prepare(self, archive, sha):
+        require(getattr(self, "deployment", None) in {None, sha}, "El paquete no coincide con el despliegue seleccionado.")
         manifest = checked_archive(archive, sha)
         self.check_units()
         self.check_ports()
@@ -317,7 +341,7 @@ class Installer:
         require(version.returncode == 0 and re.search(r'version "(?:21|25)[.\"]', version.stderr + version.stdout), "Instalar Java 21 o 25 antes de preparar.")
         require(Path(sys.executable).resolve().stat().st_uid == 0, "Revisar propietario del ejecutable Python del sistema antes de continuar.")
         require(not self.state or self.state.get("sha256") == sha, "Existe otro despliegue registrado; revisar su estado.")
-        if self.state.get("phase") in {"prepared", "active"}:
+        if self.state.get("phase") in {"prepared", "active", "rolled-back"}:
             print("Esta version ya esta " + self.state["phase"] + ".")
             return
         release = BASE / "releases" / ("cps-ai-" + sha[:12])
@@ -387,7 +411,10 @@ class Installer:
         self.state["phase"] = "prepared"
         self.state["installerFiles"] = {p.name: digest(p) for p in ops.iterdir() if p.is_file()}
         self.save()
-        print("PREPARADA: validacion Linux y tres servicios temporales correctos. Configurar IA antes de activar.")
+        if web.get("DISPENSALUD_AI_ENABLED") == "1" and len(web.get("GEMINI_API_KEY", "")) >= 16:
+            print("PREPARADA: validacion Linux y tres servicios temporales correctos. IA existente conservada; lista para activar.")
+        else:
+            print("PREPARADA: validacion Linux y tres servicios temporales correctos. Configurar IA antes de activar.")
 
     def stage(self, web):
         release, pending = Path(self.state["release"]), Path(self.state["pending"])
@@ -402,6 +429,7 @@ class Installer:
             for port, command, env in specs:
                 print(f"Validar servicio temporal {port}", flush=True)
                 with socket.socket() as probe:
+                    probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
                     probe.bind(("127.0.0.1", port))
                 log = self.log.open("ab")
                 process = subprocess.Popen(["/usr/sbin/runuser", "-u", "dispensalud-web", "--", *map(str, command)],
@@ -448,7 +476,50 @@ class Installer:
         temporary.symlink_to(target)
         os.replace(temporary, BASE / "current")
 
+    def publish_apk(self, source, expected):
+        require(self.state.get("phase") in {"prepared", "active", "rolled-back"}, "Preparar la release antes del APK.")
+        require(re.fullmatch(r"[a-f0-9]{64}", expected or ""), "SHA-256 del APK invalido.")
+        require(source.is_file() and not source.is_symlink(), "Se requiere un APK regular.")
+        with source.open("rb") as stream:
+            raw = stream.read(150 * 1024 * 1024 + 1)
+        require(len(raw) <= 150 * 1024 * 1024 and hashlib.sha256(raw).hexdigest() == expected, "Hash o tamano del APK incorrecto.")
+        try:
+            with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+                require({"AndroidManifest.xml", "classes.dex"} <= set(archive.namelist()), "El archivo no tiene estructura APK.")
+        except zipfile.BadZipFile as error:
+            raise UpdateError("El archivo no es un APK valido.") from error
+        release = Path(self.state["release"])
+        require(release == BASE / "releases" / ("cps-ai-" + self.state["sha256"][:12]), "Release del APK no reconocida.")
+        directory = release / "web/staticfiles/portal/downloads"
+        for parent in [release, release / "web", release / "web/staticfiles", directory.parent]:
+            require(parent.is_dir() and not parent.is_symlink(), "No publicar APK fuera de estaticos preparados.")
+        require(not directory.is_symlink(), "No publicar APK a traves de enlaces.")
+        filename = "dispensalud-" + expected[:12] + ".apk"
+        target = directory / filename
+        require(not target.is_symlink(), "Destino APK no permitido.")
+        url = "https://www.dispensalud.site/static/portal/downloads/" + filename
+        if self.state["phase"] == "active":
+            require(self.state.get("androidApk", {}).get("sha256") == expected and target.is_file() and digest(target) == expected,
+                    "Un APK diferente requiere una release preparada nueva.")
+        else:
+            directory.mkdir(mode=0o755, parents=True, exist_ok=True)
+            directory.chmod(0o755)
+            if target.exists():
+                require(target.is_file() and digest(target) == expected, "El APK de destino cambio.")
+            else:
+                with target.open("xb") as stream:
+                    stream.write(raw)
+                target.chmod(0o644)
+            self.state["androidApk"] = {"sha256": expected, "url": url}
+            self.save()
+        print("APK listo para descarga HTTPS al activar: " + url)
+
     def activate(self):
+        if self.state.get("phase") == "active":
+            require(str(self.current()) == self.state["release"], "El registro activo no coincide con current.")
+            smoke(8002)
+            print("ACTIVA: esta version ya esta funcionando; no se repite la activacion.")
+            return
         require(self.state.get("phase") in {"prepared", "rolled-back"}, "Se requiere una release preparada.")
         self.check_units()
         self.check_ports()
@@ -493,6 +564,12 @@ class Installer:
                 self.run("Arrancar " + unit, ["systemctl", "start", unit + ".service"])
                 wait_health(port)
             smoke(8002)
+            if self.state.get("androidApk"):
+                filename = "dispensalud-" + self.state["androidApk"]["sha256"][:12] + ".apk"
+                apk = release / "web/staticfiles/portal/downloads" / filename
+                require(apk.is_file() and not apk.is_symlink() and digest(apk) == self.state["androidApk"]["sha256"], "El APK preparado cambio.")
+                status, body = http_status(8002, "/static/portal/downloads/" + filename)
+                require(status == 200 and body[:2] == b"PK", "La descarga HTTP del APK no responde.")
             self.run("Habilitar arranque de los tres servicios", ["systemctl", "enable", *[u + ".service" for u in UNITS]])
             self.state["phase"] = "active"
             self.save()
@@ -541,7 +618,9 @@ class Installer:
         print("REVERTIDA: version/unidades/entorno anteriores restaurados. Datos y tablas nuevas conservados; respaldo privado disponible.")
 
     def status(self):
-        print(json.dumps({k: v for k, v in self.state.items() if k in {"phase", "release", "previous", "sha256", "backup"}}, indent=2))
+        summary = {k: v for k, v in self.state.items() if k in {"phase", "release", "previous", "sha256", "backup", "androidApk"}}
+        summary.update(current=str(self.current()), record=self.state_path.name)
+        print(json.dumps(summary, indent=2))
         for unit in UNITS:
             subprocess.run(["systemctl", "show", unit + ".service", "-p", "ActiveState", "-p", "MemoryCurrent", "-p", "MemoryPeak"])
 
@@ -579,18 +658,24 @@ def deploy_lock():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["preparar", "configurar-ia", "activar", "estado", "revertir", "crear-admin", "diagnostico"])
+    parser.add_argument("action", choices=["preparar", "configurar-ia", "activar", "estado", "revertir", "crear-admin", "diagnostico", "publicar-apk"])
     parser.add_argument("--archive", type=Path, default=Path("/home/ubuntu/dispensalud-local.tar.gz"))
     parser.add_argument("--sha256")
+    parser.add_argument("--deployment", help="SHA-256 del paquete: conserva un registro independiente por actualizacion.")
     parser.add_argument("--stdin", action="store_true")
+    parser.add_argument("--apk", type=Path)
+    parser.add_argument("--apk-sha256")
     args = parser.parse_args()
     try:
-        installer = Installer()
         with deploy_lock():
+            installer = Installer(args.deployment)
             if args.action == "preparar":
                 installer.prepare(args.archive.absolute(), args.sha256)
             elif args.action == "configurar-ia":
                 installer.configure_ai(args.stdin)
+            elif args.action == "publicar-apk":
+                require(args.apk is not None, "Indicar --apk.")
+                installer.publish_apk(args.apk, args.apk_sha256)
             else:
                 {"activar": installer.activate, "estado": installer.status, "revertir": installer.rollback,
                  "crear-admin": installer.create_admin, "diagnostico": installer.diagnostics}[args.action]()

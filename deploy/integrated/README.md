@@ -4,6 +4,31 @@ El propietario ejecuta los comandos. El agente no se conectó por SSH ni modific
 AWS. El runtime subido previamente se conserva por SHA-256 y se acompaña de un
 instalador pequeño e independiente.
 
+## Actualización de una versión ya activa
+
+Los paquetes nuevos usan un registro por SHA-256 en `/etc/dispensalud-web`.
+El registro anterior, sus respaldos y la release activa se conservan. Si el
+SHA corresponde a la primera instalación, se reutiliza su registro histórico.
+Los pasos siguen siendo Preparar → Activar → Estado, desde PowerShell del
+propietario. `-Paso Actualizar` ejecuta esos tres pasos en orden y comprueba
+HTTPS al final; se detiene si falla la preparación o la activación.
+Cuando la IA ya está habilitada, Preparar conserva su configuración;
+no es necesario volver a introducir la clave ni crear cuentas.
+
+Preparar valida el paquete nuevo con puertos temporales sin cambiar la versión
+activa. Activar verifica que no cambiaron current ni el entorno y crea un respaldo
+nuevo antes de cambiar la versión. Revertir utiliza el registro del paquete
+seleccionado y conserva los datos nuevos; no borra registros de despliegues previos.
+El wrapper obtiene el SHA del manifiesto público local y lo pasa a todos los pasos.
+No ejecutar wrappers ni comandos SSH desde herramientas del asistente.
+
+El propietario puede añadir `-Apk "ruta-del-APK.apk"` a `-Paso Actualizar`.
+El APK se transfiere separado del código, se verifica por SHA-256 y estructura ZIP
+y se coloca en los estáticos de la release preparada antes de arrancar la web.
+Se muestra una URL HTTPS versionada por hash para instalarlo en el celular.
+El APK no se agrega a Git ni al paquete de código web. Su firma se comprueba en
+el equipo de desarrollo; el servidor verifica la identidad del archivo por hash.
+
 ## Validación realizada
 
 Ubuntu 26.04 x86_64, Python 3.14.4 y OpenJDK 21.0.13.1. Se ejecutaron Gunicorn

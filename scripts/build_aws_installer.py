@@ -34,6 +34,7 @@ def build(root=ROOT):
     kit.with_suffix(kit.suffix + ".sha256").write_text(kit_sha + "  " + kit.name + "\n", encoding="utf-8")
     metadata = {"runtime": {"file": runtime.name, "sha256": runtime_sha},
                 "installer": {"file": kit.name, "sha256": kit_sha}, "installerFiles": hashes,
+                "deploymentState": "sha256",
                 "scope": "manual upload; building this kit never connects to AWS"}
     (destination / "aws-upload.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
     print("Prepared installer + checksums. Runtime source snapshot is preserved. No AWS actions.")

@@ -33,6 +33,7 @@ class InstallerBundleTests(unittest.TestCase):
                 self.assertNotIn(b"fake-private-test-value", content)
                 self.assertEqual(hashlib.sha256(content).hexdigest(), metadata["installerFiles"][member.name])
         self.assertEqual(json.loads((self.output / "aws-upload.json").read_text()), metadata)
+        self.assertEqual(metadata["deploymentState"], "sha256")
 
     def test_wrong_runtime_checksum_prevents_creation_of_installer(self):
         (self.output / "dispensalud-local.tar.gz.sha256").write_text("0" * 64)
