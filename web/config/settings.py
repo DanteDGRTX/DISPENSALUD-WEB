@@ -95,6 +95,16 @@ PRIVATE_PHOTO_UID_BYTES = 8 * 1024 * 1024
 PRIVATE_PHOTO_TOTAL_BYTES = 128 * 1024 * 1024
 PRIVATE_PHOTO_UID_COUNT = 64
 
+# Optional prescription extraction. Credentials never reach templates or the APK.
+AI_ENABLED = os.environ.get("DISPENSALUD_AI_ENABLED", "0") == "1"
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
+AI_MODEL = os.environ.get("DISPENSALUD_AI_MODEL", "gemini-3.5-flash-lite")
+AI_LOCAL_CONFIG = os.environ.get("DISPENSALUD_AI_LOCAL_CONFIG", "1") == "1"
+AI_LOCAL_CONFIG_PATH = BASE_DIR.parent / "data/ai.local.json"
+AI_USAGE_DIR = DATA_DIR / "private-ai"
+AI_DAILY_PER_UID = max(1, int(os.environ.get("DISPENSALUD_AI_DAILY_PER_UID", "5")))
+AI_DAILY_TOTAL = max(1, int(os.environ.get("DISPENSALUD_AI_DAILY_TOTAL", "20")))
+
 # The React client uses bearer identity, never Django's administrator session.
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ["inventory.authentication.FirebaseAuthentication"],

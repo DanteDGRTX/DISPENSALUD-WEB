@@ -117,6 +117,8 @@ class PrivatePhotoTests(SimpleTestCase):
         self.assertEqual(self.get("/api/photos/v1/profile/").json(),first)
 
     def test_csrf_cookie_does_not_authorize_and_origin_rejected(self):
+        self.client.cookies["sessionid"] = "fictitious-session"
+        self.client.cookies["csrftoken"] = "fictitious-csrf"
         self.assertEqual(self.client.put("/api/photos/v1/profile/",fixture(),content_type="image/png").status_code,401)
         self.assertEqual(self.client.get("/api/photos/v1/",HTTP_AUTHORIZATION="Bearer "+self.token(),HTTP_ORIGIN="https://other.example").status_code,403)
         self.assertEqual(self.client.get("/api/photos/v1/?token=fictitious",HTTP_AUTHORIZATION="Bearer "+self.token()).status_code,400)

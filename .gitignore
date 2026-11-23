@@ -28,6 +28,7 @@ previews/design-correction/
 *.pem
 *.ppk
 *.key
+*.secret
 *.p12
 *.pfx
 *.jks
@@ -46,3 +47,7 @@ credentials/
 *.apk
 *.aab
 *.tar.gz
+.scannerwork/
+.ruff_cache/
+.coverage
+.coverage.*

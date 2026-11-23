@@ -28,20 +28,25 @@ export class SpringWorkspace {
       const form=event.target.closest('form[data-spring-path]');
       if(!form)return;event.preventDefault();if(this.busy)return;
       const body=new URLSearchParams(new FormData(form));
-      this.load(form.dataset.springPath,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body});
+      this.requestLoad(form.dataset.springPath,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body});
     });
     root.addEventListener('click',event=>{
       if(event.target.closest('[data-spring-refresh]')&&!this.busy){
         if(this.dirty&&!globalThis.confirm('Actualizar descartará los campos sin guardar. ¿Deseas continuar?'))return;
-        this.load();
+        this.requestLoad();
       }
     });
-    if(!previous)this.load();else this.onUpdated(root);
+    if(!previous)this.requestLoad();else this.onUpdated(root);
   }
   remoteChanged(){
     if(!this.root?.isConnected||this.busy)return;
     if(this.dirty){this.message('Hay cambios remotos. Tu borrador se conserva; revisa la versión actual antes de guardar.');return;}
-    this.load();
+    this.requestLoad();
+  }
+  requestLoad(path,options){
+    this.load(path,options).catch(error=>{
+      if(this.active&&this.root?.isConnected)this.message(error.message);
+    });
   }
   message(text){
     let message=this.root.querySelector('[data-spring-error]');

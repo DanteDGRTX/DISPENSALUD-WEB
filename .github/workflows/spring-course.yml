@@ -1,26 +1,28 @@
-name: Spring course integration
+name: DispenSalud - three web courses
 on:
-  pull_request:
   push:
-    branches: [feature/spring-course-integration]
+    branches: [main, develop, feature/firebase-web, feature/spring-course-integration, 'codex/**']
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: dispensalud-ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  java:
-    runs-on: ubuntu-latest
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
           cache: maven
           cache-dependency-path: spring/**/pom.xml
-      - run: mvn --batch-mode -f spring/pom.xml verify
-  web:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
@@ -29,16 +31,34 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - run: python -m pip install -r web/requirements.txt
-      - run: npm ci --no-audit --no-fund
-        working-directory: web
-      - run: npm test && npm run build && git diff --exit-code -- portal/static/portal/firebase/app.js portal/static/portal/firebase/panel-web.css
-        working-directory: web
-      - run: python manage.py test portal
-        working-directory: web
-      - uses: actions/upload-artifact@v4
+      - name: Install isolated tools
+        run: |
+          python -m venv web/.venv
+          web/.venv/bin/python -m pip install -r web/requirements-ci.txt
+          npm ci --prefix web --no-audit --no-fund
+          cd web
+          npx playwright install --with-deps chromium
+      - name: Static checks
+        run: python scripts/ci.py check
+      - name: Build
+        run: python scripts/ci.py build
+      - name: Tests and coverage
+        run: python scripts/ci.py test
+      - name: Browser, database and service regressions
+        run: python scripts/ci.py integration
+      - name: Package for later review
+        run: python scripts/ci.py package
+      - name: Upload reports and package
+        if: always()
+        uses: actions/upload-artifact@v4
         with:
-          name: spring-web-assets
+          name: dispensalud-ci-${{ github.sha }}
+          if-no-files-found: warn
+          retention-days: 14
           path: |
-            web/portal/static/portal/firebase/app.js
-            web/portal/static/portal/firebase/panel-web.css
+            build/ci/*-result.json
+            build/ci/reports/**/*.xml
+            build/ci/coverage/
+            build/ci/package/
+            spring/**/target/surefire-reports/TEST-*.xml
+            spring/**/target/site/jacoco/jacoco.xml

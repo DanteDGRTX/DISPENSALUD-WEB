@@ -4,4 +4,24 @@
   <groupId>pe.dispensalud</groupId><artifactId>dispensalud-spring</artifactId><version>1.0.0-SNAPSHOT</version><packaging>pom</packaging>
   <properties><java.version>17</java.version></properties>
   <modules><module>core</module><module>portal</module><module>supervision</module></modules>
+  <profiles>
+    <profile>
+      <id>quality</id>
+      <build><plugins>
+        <plugin>
+          <groupId>org.jacoco</groupId><artifactId>jacoco-maven-plugin</artifactId><version>0.8.14</version>
+          <executions>
+            <execution><goals><goal>prepare-agent</goal></goals></execution>
+            <execution><id>coverage-report</id><phase>verify</phase><goals><goal>report</goal></goals></execution>
+          </executions>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId><artifactId>maven-dependency-plugin</artifactId><version>3.8.1</version>
+          <executions><execution><id>sonar-classpath</id><phase>prepare-package</phase><goals><goal>copy-dependencies</goal></goals>
+            <configuration><outputDirectory>${project.build.directory}/sonar-libs</outputDirectory><includeScope>test</includeScope></configuration>
+          </execution></executions>
+        </plugin>
+      </plugins></build>
+    </profile>
+  </profiles>
 </project>

@@ -8,21 +8,24 @@ import {initializeApp,deleteApp} from 'firebase/app';
 import {getAuth,connectAuthEmulator,createUserWithEmailAndPassword,sendEmailVerification,applyActionCode,reload} from 'firebase/auth';
 import {getFirestore,connectFirestoreEmulator} from 'firebase/firestore';
 import {AccountRepository} from '../frontend/repository.js';
+import {pythonExecutable,browserOptions} from '../../scripts/test-platform.mjs';
+import {freePorts,stopOwned} from '../../scripts/course-services.mjs';
 
 test('private photos across browser and independent authenticated client; restart and isolation',{timeout:120000},async()=>{
   assert(process.env.FIRESTORE_EMULATOR_HOST,'Emulators required');
+  await freePorts([8003]);
   const base='http://localhost:8003',project='demo-dispensalud-web';
   const app=initializeApp({projectId:project,apiKey:'demo-key'},'photos-'+crypto.randomUUID());
   const auth=getAuth(app);connectAuthEmulator(auth,'http://127.0.0.1:9098',{disableWarnings:true});
   const db=getFirestore(app);connectFirestoreEmulator(db,'127.0.0.1',8089);
   const email='photos-'+crypto.randomUUID()+'@example.test',password='Photos-fiction-2026';
   let server,browser;
-  const start=async()=>{server=spawn(resolve('.venv/Scripts/python.exe'),['manage.py','runserver','127.0.0.1:8003','--noreload'],{windowsHide:true,stdio:'ignore',env:{...process.env,DJANGO_DEBUG:'1',DISPENSALUD_FIREBASE_EMULATORS:'1',DJANGO_DATA_DIR:resolve('build/photos-browser-state')}});for(let i=0;i<100;i++){try{if((await fetch(base+'/salud/')).ok)return;}catch{}await new Promise(r=>setTimeout(r,100));}throw Error('Django did not start');};
-  const stop=async()=>{if(server?.pid)await new Promise(r=>spawn('taskkill.exe',['/PID',String(server.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'}).on('exit',r));server=null;};
+  const start=async()=>{server=spawn(pythonExecutable(),['manage.py','runserver','127.0.0.1:8003','--noreload'],{windowsHide:true,stdio:'ignore',env:{...process.env,DJANGO_DEBUG:'1',DISPENSALUD_FIREBASE_EMULATORS:'1',DJANGO_DATA_DIR:resolve('build/photos-browser-state')}});for(let i=0;i<100;i++){try{if((await fetch(base+'/salud/')).ok)return;}catch{}await new Promise(r=>setTimeout(r,100));}throw Error('Django did not start');};
+  const stop=async()=>{await stopOwned(server);server=null;};
   const verified=async mail=>{const {user}=await createUserWithEmailAndPassword(auth,mail,password);await sendEmailVerification(user);const inbox=await(await fetch(`http://127.0.0.1:9098/emulator/v1/projects/${project}/oobCodes`)).json();await applyActionCode(auth,inbox.oobCodes.find(code=>code.email===mail).oobCode);await reload(user);return user;};
   try{
     await mkdir('build',{recursive:true});
-    const generated=spawn(resolve('.venv/Scripts/python.exe'),['-c',"from PIL import Image; Image.new('RGB',(120,90),(25,100,180)).save('build/photo-fiction.png')"],{windowsHide:true});await new Promise(r=>generated.on('exit',r));
+    const generated=spawn(pythonExecutable(),['-c',"from PIL import Image; Image.new('RGB',(120,90),(25,100,180)).save('build/photo-fiction.png')"],{windowsHide:true});assert.equal(await new Promise(r=>generated.on('exit',r)),0);
     const bytes=await readFile('build/photo-fiction.png');
     const user=await verified(email),token=await user.getIdToken(true);
     const repo=new AccountRepository(db,user.uid),patientId=crypto.randomUUID();
@@ -30,7 +33,7 @@ test('private photos across browser and independent authenticated client; restar
     await start();
     const remote=async(path,method='GET',body=null,etag='none',bearer=token)=>fetch(base+'/api/photos/v1/'+path,{method,headers:{Authorization:'Bearer '+bearer,...(body?{'Content-Type':'image/png','Idempotency-Key':crypto.randomUUID()}:{}),...(method!=='GET'?{'If-Match':etag}:{})},...(body?{body}:{})});
     const uploaded=await remote('patients/'+patientId+'/','PUT',bytes);assert.equal(uploaded.status,200);const first=await uploaded.json();
-    browser=await chromium.launch({headless:true,executablePath:process.env.DISPENSALUD_BROWSER??'C:/Program Files/BraveSoftware/Brave-Browser/Application/brave.exe'});
+    browser=await chromium.launch(browserOptions());
     const context=await browser.newContext();const page=await context.newPage();await page.goto(base+'/ingresar/');
     await page.getByLabel('Correo electrónico',{exact:true}).fill(email);await page.getByLabel('Contraseña',{exact:true}).fill(password);await page.getByRole('button',{name:'Entrar a mi espacio →',exact:true}).click();
     await expect(page.locator('.page-heading h1')).toHaveText('Cuidar empieza aquí.');

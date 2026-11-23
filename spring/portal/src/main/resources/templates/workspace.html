@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="es">
+<head><title>Gestión de pacientes · DispenSalud</title></head>
 <body>
 <section th:fragment="content" class="spring-management" aria-label="Gestión de pacientes">
   <div class="section-heading"><div><h1>Pacientes</h1><p>La información de las personas que registras en tu cuenta.</p></div>
@@ -51,10 +52,10 @@
   <input type="hidden" name="id" th:value="${form.id}">
   <input type="hidden" name="revision" th:value="${form.revision}">
   <input type="hidden" name="mutationId" th:value="${form.mutationId}">
-  <div class="spring-field"><label th:for="${formKey+'-name'}">Nombre completo</label><input th:id="${formKey+'-name'}" class="form-control" name="nombre" required maxlength="120" th:value="${form.nombre}"></div>
-  <div class="spring-field"><label th:for="${formKey+'-age'}">Edad</label><input th:id="${formKey+'-age'}" class="form-control" name="edad" type="number" min="0" max="130" required th:value="${form.edad}"></div>
-  <div class="spring-field"><label th:for="${formKey+'-contact'}">Contacto de emergencia</label><input th:id="${formKey+'-contact'}" class="form-control" name="contactoEmergencia" required maxlength="200" th:value="${form.contactoEmergencia}"></div>
-  <div class="spring-field"><label th:for="${formKey+'-notes'}">Notas</label><textarea th:id="${formKey+'-notes'}" class="form-control" name="notas" maxlength="4000" rows="3" th:text="${form.notas}"></textarea></div>
+  <div class="spring-field"><label for="spring-default-name" th:for="${formKey+'-name'}">Nombre completo</label><input id="spring-default-name" th:id="${formKey+'-name'}" class="form-control" name="nombre" required maxlength="120" th:value="${form.nombre}"></div>
+  <div class="spring-field"><label for="spring-default-age" th:for="${formKey+'-age'}">Edad</label><input id="spring-default-age" th:id="${formKey+'-age'}" class="form-control" name="edad" type="number" min="0" max="130" required th:value="${form.edad}"></div>
+  <div class="spring-field"><label for="spring-default-contact" th:for="${formKey+'-contact'}">Contacto de emergencia</label><input id="spring-default-contact" th:id="${formKey+'-contact'}" class="form-control" name="contactoEmergencia" required maxlength="200" th:value="${form.contactoEmergencia}"></div>
+  <div class="spring-field"><label for="spring-default-notes" th:for="${formKey+'-notes'}">Notas</label><textarea id="spring-default-notes" th:id="${formKey+'-notes'}" class="form-control" name="notas" maxlength="4000" rows="3" th:text="${form.notas}"></textarea></div>
   <button type="submit" class="btn btn-primary">Guardar paciente</button>
 </form>
 </body></html>

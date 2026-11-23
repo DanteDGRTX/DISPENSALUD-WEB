@@ -13,6 +13,7 @@ class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, request, fp, code, msg, headers, newurl):
         return None
 
+# Header-only Bearer forwarded to a stateless JWT resource server; cookies never authenticate.
 @csrf_exempt
 def forward(request, endpoint):
     if not settings.SPRING_API_URL:

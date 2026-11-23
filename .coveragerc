@@ -1,0 +1,24 @@
+[run]
+branch = True
+relative_files = True
+source = web,scripts
+data_file = build/ci/.coverage
+omit =
+    */migrations/*
+    */test*.py
+    web/config/ci_settings.py
+    web/.venv/*
+    web/node_modules/*
+    web/build/*
+
+[report]
+show_missing = True
+skip_empty = True
+include =
+    web/portal/*
+    web/inventory/*
+    web/config/*
+    scripts/*.py
+
+[xml]
+output = build/ci/coverage/python.xml

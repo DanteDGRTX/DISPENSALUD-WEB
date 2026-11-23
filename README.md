@@ -1,5 +1,36 @@
 # DispenSalud
 
+## Integración de tres cursos web y Android · 23 noviembre 2026
+
+La rama local `codex/enterprise-inventory` reúne Desarrollo de Aplicaciones Web
+(Django/DRF + inventario React), Desarrollo de Aplicaciones Empresariales
+(Spring MVC y supervisión) y la infraestructura de Construcción y Pruebas de
+Software (Jenkins, GitHub Actions, cobertura, regresión y SonarQube).
+El cliente Android de IA está en `feature/android-ai-draft` (`b6a7f6d`). El
+backend compartido está implementado y Gemini se verificó con una imagen ficticia
+en una llamada real. El propietario desplegó la aplicación en AWS y Antigravity
+verificó extracción, revisión, guardado, sincronización y reapertura de Android
+contra el backend público HTTPS. Jenkins/SonarQube están instalados y el agente
+CI conectado. Faltan publicar los cambios Git, ejecutar el pipeline y análisis
+Sonar remotos, medir recursos en carga y verificar el webhook y PR reales.
+
+- [Integración, comandos y alcance de las evidencias](docs/INTEGRACION_CPS.md).
+- [Despliegue de la arquitectura ampliada](DEPLOY.md).
+- [Arquitectura, datos y Gantt verificable](docs/DIAGRAMAS_Y_GANTT.md).
+- [Jenkins y webhook](docs/GUIA_LAB13_JENKINS_EC2.md).
+- [SonarQube y análisis en el IDE](docs/GUIA_LAB14_SONARQUBE_EC2.md).
+- [Encargo de cierre Android para Antigravity](docs/ANTIGRAVITY_ANDROID_CIERRE.md).
+- [Configurar Gemini y verificar el backend de recetas](docs/IA_RECETAS_BACKEND.md).
+- [Evidencia y alcance del recorrido Android local y HTTPS](docs/VALIDACION_ANDROID_IA_LOCAL.md).
+- [Resultados medidos y revisión de calidad](docs/REPORTE_CALIDAD_LAB14.md):
+  165 pruebas aprobadas, Jenkinsfile validado y Quality Gate local aprobado
+  (92,9 % de cobertura de código nuevo).
+  La ejecución remota del pipeline/webhook y el cierre Android siguen pendientes.
+
+Los apartados del 16 de noviembre siguientes describen la entrega Firebase
+anterior y su publicación; no acreditan despliegue de los módulos añadidos después.
+No usar su antigua receta de empaquetado para la arquitectura ampliada.
+
 ## Versión final Firebase y fotos privadas · 16 noviembre 2026
 
 Web pública: **https://www.dispensalud.site**. Repositorio personal privado:

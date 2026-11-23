@@ -1,0 +1,122 @@
+# Overlay the existing quality Compose; original files and volumes are retained.
+services:
+  database:
+    cgroup_parent: ${CI_CGROUP_PARENT-dispensaludquality.slice}
+    oom_score_adj: 400
+  sonarqube:
+    cgroup_parent: ${CI_CGROUP_PARENT-dispensaludquality.slice}
+    oom_score_adj: 500
+  jenkins:
+    cgroup_parent: ${CI_CGROUP_PARENT-dispensaludquality.slice}
+    oom_score_adj: 300
+  ci-gateway:
+    image: nginxinc/nginx-unprivileged@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
+    entrypoint: [nginx, -g, 'daemon off;']
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 48m
+    memswap_limit: 48m
+    cpus: 0.15
+    pids_limit: 64
+    cgroup_parent: ${CI_CGROUP_PARENT-dispensaludquality.slice}
+    networks: [ci_private, tools]
+    volumes:
+      - type: bind
+        source: ${CI_SOURCE:?Missing CI source}/gateway.conf
+        target: /etc/nginx/nginx.conf
+        read_only: true
+        bind: {create_host_path: false}
+    tmpfs: ['/tmp:rw,nosuid,nodev,size=16m,uid=101,gid=101']
+    healthcheck:
+      test: [CMD-SHELL, 'wget -q -O /dev/null http://127.0.0.1:8080/login']
+      interval: 3s
+      timeout: 3s
+      retries: 60
+      start_period: 10s
+    logging: {driver: local, options: {max-size: 5m, max-file: '2'}}
+  outbound-proxy:
+    build: {context: '${CI_SOURCE}', dockerfile: Dockerfile.proxy}
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    memswap_limit: 128m
+    cpus: 0.2
+    pids_limit: 96
+    ulimits:
+      nofile: {soft: 4096, hard: 4096}
+    cgroup_parent: ${CI_CGROUP_PARENT-dispensaludquality.slice}
+    networks: [ci_private, ci_egress]
+    tmpfs: ['/tmp:rw,nosuid,nodev,size=16m,uid=13,gid=13']
+    healthcheck:
+      test: [CMD-SHELL, 'bash -c "exec 3<>/dev/tcp/127.0.0.1/3128"']
+      interval: 3s
+      timeout: 3s
+      retries: 40
+      start_period: 10s
+    logging: {driver: local, options: {max-size: 5m, max-file: '2'}}
+  ci-agent:
+    profiles: [connected-agent]
+    build: {context: '${CI_SOURCE}', dockerfile: Dockerfile}
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 2304m
+    memswap_limit: 2304m
+    mem_reservation: 1536m
+    cpus: 1.0
+    pids_limit: 768
+    oom_score_adj: 1000
+    cgroup_parent: ${CI_CGROUP_PARENT-dispensaludquality.slice}
+    networks: [ci_private]
+    depends_on:
+      ci-gateway: {condition: service_healthy}
+      outbound-proxy: {condition: service_healthy}
+    entrypoint: [/opt/ci/entrypoint.sh]
+    environment:
+      HOME: /home/jenkins/agent/home
+      XDG_CACHE_HOME: /home/jenkins/agent/home/.cache
+      XDG_CONFIG_HOME: /home/jenkins/agent/home/.config
+      NPM_CONFIG_CACHE: /home/jenkins/agent/home/.npm
+      SONAR_USER_HOME: /home/jenkins/agent/home/.sonar
+      HTTP_PROXY: http://outbound-proxy:3128
+      HTTPS_PROXY: http://outbound-proxy:3128
+      http_proxy: http://outbound-proxy:3128
+      https_proxy: http://outbound-proxy:3128
+      NO_PROXY: localhost,127.0.0.1,ci-gateway
+      no_proxy: localhost,127.0.0.1,ci-gateway
+      NODE_USE_ENV_PROXY: '1'
+      NODE_OPTIONS: --max-old-space-size=512
+      MAVEN_ARGS: -s /opt/ci/maven-settings.xml
+      MAVEN_OPTS: -Xmx512m
+      JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=1 -Duser.home=/home/jenkins/agent/home -Dhttp.proxyHost=outbound-proxy -Dhttp.proxyPort=3128 -Dhttps.proxyHost=outbound-proxy -Dhttps.proxyPort=3128 -Dhttp.nonProxyHosts=localhost|127.*|ci-gateway
+      SONAR_HOST_URL: http://ci-gateway:9000
+    volumes:
+      - type: bind
+        source: ${CI_WORKSPACE:?Missing bounded workspace}
+        target: /home/jenkins/agent
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${CI_SECRET_PATH:?Missing private node secret file}
+        target: /run/jenkins-agent.secret
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${CI_SOURCE}/empty-jenkins-home
+        target: /home/jenkins/.jenkins
+        read_only: true
+        bind: {create_host_path: false}
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,exec,size=2g,uid=1000,gid=1000
+    logging: {driver: local, options: {max-size: 5m, max-file: '2'}}
+networks:
+  ci_private:
+    internal: true
+    driver_opts: {com.docker.network.bridge.gateway_mode_ipv4: isolated}
+    ipam: {config: [{subnet: 10.253.23.0/24}]}
+  ci_egress:

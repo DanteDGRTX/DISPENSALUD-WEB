@@ -11,6 +11,14 @@ class Remote(BytesIO):
 
 @override_settings(SPRING_API_URL="http://127.0.0.1:8091")
 class SpringProxyTests(SimpleTestCase):
+    def test_cookie_identity_cannot_authorize_a_mutation(self):
+        self.client.cookies["sessionid"] = "fictitious-session"
+        self.client.cookies["csrftoken"] = "fictitious-csrf"
+        with patch("portal.spring_proxy.build_opener") as opener:
+            response = self.client.post("/api/spring/patients", {"nombre": "FICTICIO"})
+            self.assertEqual(response.status_code, 401)
+            opener.assert_not_called()
+
     def test_missing_token_and_unknown_routes_do_not_reach_service(self):
         with patch("portal.spring_proxy.build_opener") as opener:
             self.assertEqual(self.client.get("/api/spring/workspace").status_code,401)

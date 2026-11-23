@@ -11,6 +11,7 @@ import {getFirestore,connectFirestoreEmulator} from 'firebase/firestore';
 import {AccountRepository} from '../frontend/repository.js';
 import {limaDay} from '../frontend/contract.js';
 import {startServices} from '../../scripts/course-services.mjs';
+import {pythonExecutable,browserOptions} from '../../scripts/test-platform.mjs';
 
 test('MVC patients, shared contract, private photos and independent reactive-agent service',{timeout:240000},async()=>{
   assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8089');
@@ -34,7 +35,7 @@ test('MVC patients, shared contract, private photos and independent reactive-age
     assert.equal((await fetch(base+'/api/spring/workspace')).status,401);
     assert.equal((await fetch(services.management+'/workspace')).status,401);
     assert.equal((await fetch('http://127.0.0.1:8092/inspect',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).status,401);
-    browser=await chromium.launch({headless:true,executablePath:process.env.DISPENSALUD_BROWSER??'C:/Program Files/BraveSoftware/Brave-Browser/Application/brave.exe'});
+    browser=await chromium.launch(browserOptions());
     const context=await browser.newContext({viewport:{width:1440,height:1000}}),page=await context.newPage();
     const errors=[];page.on('pageerror',error=>errors.push(error.message));
     await page.goto(base+'/ingresar/');await page.getByLabel('Correo electrónico',{exact:true}).fill(a.email);
@@ -82,7 +83,7 @@ test('MVC patients, shared contract, private photos and independent reactive-age
     await expect(page.locator('.spring-management>.message.success')).toContainText('confirmado');
     patient=(await a.repo.load()).patients[0];assert.equal(patient.revision,3);assert.equal(patient.body.notas,'Confirmado desde Java');
     const png=resolve(output,'foto-ficticia.png');
-    const image=spawnSync(resolve('.venv/Scripts/python.exe'),['-c',"from PIL import Image;import sys;Image.new('RGB',(120,100),(25,110,190)).save(sys.argv[1])",png],{windowsHide:true});assert.equal(image.status,0);
+    const image=spawnSync(pythonExecutable(),['-c',"from PIL import Image;import sys;Image.new('RGB',(120,100),(25,110,190)).save(sys.argv[1])",png],{windowsHide:true});assert.equal(image.status,0);
     await card().getByRole('button',{name:'Foto',exact:true}).click();await page.locator('.private-photo-editor input').setInputFiles(png);
     await page.getByRole('button',{name:'Subir foto',exact:true}).click();await expect(page.locator('.photo-status')).toHaveText('Foto subida y confirmada.');
     await page.getByRole('button',{name:'Cancelar',exact:true}).click();await expect(card().locator('.avatar img')).toBeVisible();

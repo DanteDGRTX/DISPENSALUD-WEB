@@ -1,5 +1,127 @@
 # Dispensalud proyect — punto para retomar
 
+## Estado actual · 23 de noviembre de 2026
+
+AWS: el propietario ejecuta las operaciones. Amplió manualmente su EC2 a
+m7i-flex.large/8 GiB y gp3/50 GiB. Ejecutó Preparar → ConfigurarIA → Activar
+y compartió PREPARADA, IA configurada y ACTIVA con los tres servicios arrancados.
+La preparación se corrigió tras reproducir el cwd privado de /home/ubuntu;
+la reanudación conserva el propietario del Python del sistema. Las 42 pruebas
+de utilidades/despliegue pasan, además del ciclo Linux con JAR y Gunicorn reales
+(controlador systemd simulado, sintaxis validada).
+La comprobación pública HTTPS posterior pasó 9 rutas: salud 200/status ok,
+ingreso/inventario/admin/JS 200, GET IA 405 y APIs privadas 401 sin sesión.
+Evidencia ignorada: build/ci/aws-public-validation.json. El propietario también
+compartió Estado: phase active, SHA ccd60dd95afc08eb9a71020b6435277f0d47e7ee5e5bfc579895fa361088d0b6,
+tres ActiveState=active, memoria conjunta 321,6 MiB y respaldo privado registrado.
+Evidencia ignorada: build/ci/aws-active-state.json.
+Antigravity ya completó el recorrido Android/IA contra HTTPS, descrito
+abajo; las rutas públicas no validan todos los módulos autenticados.
+Continuar con deploy/integrated/README.md.
+El propietario pidió realizar
+personalmente subida/despliegue: no ejecutar ese wrapper desde herramientas
+del agente. Conservar clave Django, datos y servicios de los otros cursos.
+
+Trabajar en `D:\dispensalud-web`, rama `codex/enterprise-inventory`, base `aa099e5`.
+Se integró localmente Construcción y Pruebas de Software sobre Desarrollo Web
+(React/inventario Django/DRF) y Empresariales (Spring MVC y supervisión), manteniendo
+Firebase y fotos privadas. Cambios locales sin push; runtime desplegado por el
+propietario mediante paquete local validado. Conservar cambios e historia.
+Leer `docs/INTEGRACION_CPS.md`, `docs/REPORTE_CALIDAD_LAB14.md` y `DEPLOY.md`.
+
+Comprobación reproducible: `web/.venv/Scripts/python.exe scripts/ci.py all`.
+Última suite: 165 pruebas aprobadas, cero fallos/omisiones; reportes en
+`build/ci/summary.json`. Jenkinsfile validado por Jenkins local; SonarQube local
+real con 92,9 % de cobertura de código nuevo y revisión de hallazgos. No confundir linter con pipeline o
+webhook GitHub, que siguen pendientes hasta la publicación autorizada.
+
+Android sigue a cargo de Antigravity. El cliente IA está en
+`D:\dispensalud-antigravity`, `feature/android-ai-draft`, `8c6cc03`.
+El backend Django y la clave local ya están configurados; una llamada real Gemini
+con imagen ficticia pasó en 2,88 s. Antigravity comprobó luego el recorrido móvil
+local en `b6a7f6d` (158 pruebas aprobadas, 1 omitida, Git limpio), conservando
+persistencia y sincronización Firebase. El 23/11 actualizó el APK al HTTPS público
+y reportó extracción real, revisión, guardado, sincronización y reapertura sin
+errores. Se verificaron BuildConfig, Git limpio, cero túneles adb reverse, cuatro
+capturas y SHA-256 a49d3b63d26851fce0590134eaf8be8c0998335ace4f2247a916725fc0d48e59.
+Leer `docs/VALIDACION_ANDROID_IA_LOCAL.md`; evidencia ignorada de revisión en
+`build/ci/android-aws-validation.json`.
+La clave está en `data/ai.local.json`, ignorado:
+no leerla/imprimirla ni copiarla al APK. Falta la captura de lectura visual desde
+la web con esa cuenta (Antigravity la reporta sin captura). Leer `docs/IA_RECETAS_BACKEND.md` y
+`docs/ANTIGRAVITY_ANDROID_CIERRE.md`, sin editar Android desde esta integración.
+El propietario autorizó y realizó el despliegue de la aplicación e instaló
+Jenkins/Sonar remotos con agente conectado. Pipeline, análisis Sonar remoto,
+PR reales y cierre Android conservan sus pendientes. Informe, PPT, Drive
+`Spring4` y videos son posteriores. El texto del 16/11 debajo es historial.
+
+Inventario de calidad recibido: 6,5 GiB de RAM disponible, 43 GiB de disco libre,
+Java 21.0.13.1, puertos 8080/9000/50000 libres, vm.max_map_count=1048576 y
+fs.file-max=9223372036854775807. Docker faltaba en ese inventario. Evidencia ignorada:
+build/ci/aws-quality-preflight.json. El propietario instaló Docker 29.10.0 y
+Compose 5.8.0 desde el repositorio oficial de Ubuntu Resolute/amd64. Compartió
+hello-world correcto, cuatro servicios active y salud pública status ok.
+El agente no ejecutó esa instalación ni se conectó por SSH.
+Una única EC2 es la restricción vigente del propietario; las instrucciones antiguas
+de otra instancia no la sustituyen. No asumir capacidad concurrente de builds y
+Sonar por el bajo consumo actual de los tres servicios web.
+
+Kit nuevo de calidad: deploy/quality-ec2 y scripts/Aws-Calidad.ps1; ver su README.
+El propietario ejecutó Preparar desde Windows: CALIDAD LISTA, phase ready,
+Sonar 26.11.0.134175, PostgreSQL healthy y tres contenedores running. Consumo
+observado: PostgreSQL 110,1 MiB, Jenkins 404,7 MiB y Sonar 1,773 GiB. Los cuatro
+servicios de aplicación/Nginx siguen active y salud pública status ok.
+Evidencia ignorada: build/ci/aws-quality-ready.json.
+El kit es independiente del runtime activo y no modifica Nginx. No ejecutar los
+wrappers desde herramientas del agente. Siguiente paso: el propietario abre
+Tunel en una PowerShell y Accesos en otra; el JSON privado se abre solo localmente.
+Desbloquear el asistente Jenkins con jenkinsInitialPassword y crear su propia
+cuenta. No pedir ni mostrar ese JSON en chat. Faltan asistente, agente CI,
+publicación SCM, tokens, análisis real remoto y webhook HTTPS real.
+El propietario finalizó el asistente y compartió el panel ¡Bienvenido a Jenkins!,
+con Create a job y Set up an agent. URL inicial de su túnel:
+http://127.0.0.1:18080/. Todavía no hay origen HTTPS Jenkins configurado.
+El propietario creó dispensalud-ci y compartió la lista Nodes con el agente
+desconectado. Guardó su secreto mediante scripts/Store-JenkinsAgentSecret.ps1,
+entrada oculta y ACL privada, en data/aws-quality-private/agent.secret; no se leyó
+ni mostró ese valor desde herramientas. Preparado el runtime y wrapper
+scripts/Aws-CI.ps1 para que el propietario ejecute Preparar. No ejecutar ese
+wrapper ni otros comandos SSH desde herramientas del agente.
+Ver deploy/ci-agent/README.md: agente UID/GID 1000, WebSocket, un ejecutor,
+raíz RO, sin volúmenes anónimos, workspace propio en ext4/loop de 10 GiB,
+red interna isolated, pasarela Jenkins/Sonar y proxy público con ACL. No monta
+producción/socket Docker. Todo calidad/CI queda bajo slice de 5632 MiB y 150 % CPU;
+el agente tiene 2304 MiB. Se reinician brevemente las herramientas de calidad
+para aplicar ese presupuesto, conservando volúmenes y cuentas. El propietario
+ya instaló el runtime en AWS y compartió AGENTE CONECTADO, phase connected y
+workspaceMounted true. El instalador comprobó salud de los tres servicios
+web antes/después y que current/entorno de aplicación sigan coincidiendo.
+Prueba local real aprobada: WebSocket conectado con etiqueta/un ejecutor por API,
+metadata/red privada/producción bloqueados, descargas públicas npm/PyPI/Maven/GitHub
+permitidas, clientes npm y Maven reales correctos y linter Jenkinsfile aprobado.
+Jenkinsfile ahora usa http://ci-gateway:9000 por defecto. Archivo ext4 de 10 GiB y
+montaje loop/reintento con testigo probados en contenedor Linux desechable; fixture
+disperso, systemctl simulado y systemd-analyze real. Slice agregado requiere
+comprobación en EC2. Reportes ignorados en build/ci/agent-validation/runtime.
+64 pruebas de utilidades/despliegue pasan; no son una nueva suite completa de app.
+Evidencia recibida el 23/11: slice MemoryCurrent=3088609280,
+MemoryHigh=5368709120 y MemoryMax=5905580032; workspace ext4 de 9,8 GiB con
+9,3 GiB disponibles. Cuatro servicios active y salud pública status ok.
+Reporte ignorado: build/ci/aws-ci-connected.json. Es resultado del comando
+ejecutado por el propietario, sin conexión SSH desde herramientas del agente.
+Faltan SCM real/publicación Git, token Sonar de proyecto, pipeline completo,
+medición en carga, acceso HTTPS/webhook y evidencias PR. No declarar cursos cerrados.
+La prueba offline local ya pasó como UID 1000, raíz de solo lectura y red none,
+con 2 GiB/una CPU: herramientas, Chromium, SQLite/criptografía, registro Auth y
+lectura/escritura Firestore ficticios. Evidencia: build/ci/agent-validation/toolchain-report.json.
+Versiones observadas: Python 3.13.18, Node 24.22.3, Java 21.0.13.1,
+Maven 3.9.16, Scanner 8.4.0.16527 y Firebase CLI 15.36.0. No subir el runtime de
+aplicación nuevamente: su archivo SHA ccd60dd95afc... sigue congelado y activo.
+Prueba local Docker del kit: Jenkins 2.580.2, Sonar 26.11.0.134175, PostgreSQL
+persistente; contraseñas renovadas, asistente intacto, cero ejecutores, límites
+de recursos y puertos loopback comprobados. Evidencia ignorada:
+build/ci/quality-ec2-validation/validation.json. No es evidencia de pipeline AWS.
+
 ## Estado vigente · 16 de noviembre de 2026
 
 Trabajar en `D:\dispensalud-web`, rama `feature/firebase-web`. La web activa usa

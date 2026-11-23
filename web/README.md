@@ -1,5 +1,20 @@
 # Portal Dispensalud con Firebase
 
+## Integración ampliada local · 22/11/2026
+
+Para ver los cursos Web y Empresariales juntos, usar desde la raíz
+`scripts/Start-Course.ps1 -Emulators` en Windows o
+`bash scripts/start-course.sh --emulators` en Linux. Ejecutan Django/React,
+gestión Spring, supervisión y emuladores con datos ficticios claramente indicados.
+`Start-Web.ps1` conserva el arranque Firebase sin los servicios Java opcionales.
+
+Construcción y Pruebas agrega `Jenkinsfile`, CI, cobertura y SonarQube.
+Validación completa: `web/.venv/Scripts/python.exe scripts/ci.py all` desde la raíz.
+Consultar [integración y evidencias](../docs/INTEGRACION_CPS.md),
+[despliegue ampliado](../DEPLOY.md) y [calidad](../docs/REPORTE_CALIDAD_LAB14.md).
+No se publica esta ampliación hasta validar también Android/IA con Antigravity.
+Las notas Firebase siguientes conservan el detalle de la entrega del 16/11.
+
 Sitio público: https://www.dispensalud.site. Fuente personal privada:
 [DISPENSALUD-WEB](https://github.com/DanteDGRTX/DISPENSALUD-WEB), rama principal
 `feature/firebase-web`. [Estado y operación de la entrega](../docs/PUBLICACION_PRIVADA.md).

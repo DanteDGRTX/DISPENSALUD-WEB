@@ -18,7 +18,7 @@ export async function freePorts(ports){
 }
 export async function stopOwned(child){
   if(!child?.pid||child.exitCode!==null)return;
-  if(process.platform==='win32')await new Promise(done=>spawn('taskkill.exe',['/PID',String(child.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'}).on('exit',done));
+  if(process.platform==='win32')await new Promise(done=>spawn(resolve(process.env.SystemRoot??'C:/Windows','System32/taskkill.exe'),['/PID',String(child.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'}).on('exit',done));
   else {child.kill('SIGTERM');await new Promise(done=>child.once('exit',done));}
 }
 export async function startServices({port=8005,management=8091,supervision=8092,emulator=true,output=resolve(web,'build/course-browser')}={}){

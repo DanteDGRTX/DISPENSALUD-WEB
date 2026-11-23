@@ -17,6 +17,7 @@ import {
 import {getFirestore, connectFirestoreEmulator} from 'firebase/firestore';
 import {AccountRepository} from '../frontend/repository.js';
 import {freePorts, stopOwned} from '../../scripts/course-services.mjs';
+import {pythonExecutable, browserOptions} from '../../scripts/test-platform.mjs';
 
 test(
   'inventory CRUD, retry, concurrency, isolation, persistence and independent React CORS',
@@ -49,7 +50,7 @@ test(
       connectFirestoreEmulator(db, '127.0.0.1', 8089);
       return {email, token: await user.getIdToken(true), repo: new AccountRepository(db, user.uid)};
     };
-    const python = resolve('.venv/Scripts/python.exe'),
+    const python = pythonExecutable(),
       env = {
         ...process.env,
         DJANGO_DEBUG: '1',
@@ -100,12 +101,7 @@ test(
         b = await account();
       assert.equal((await fetch(base + '/api/inventory/v1/items/')).status, 401);
       assert.equal((await request(a.token, 'items/?token=not-a-real-token')).status, 400);
-      browser = await chromium.launch({
-        headless: true,
-        executablePath:
-          process.env.DISPENSALUD_BROWSER ??
-          'C:/Program Files/BraveSoftware/Brave-Browser/Application/brave.exe',
-      });
+      browser = await chromium.launch(browserOptions());
       const context = await browser.newContext({viewport: {width: 1440, height: 1000}}),
         page = await context.newPage(),
         errors = [];

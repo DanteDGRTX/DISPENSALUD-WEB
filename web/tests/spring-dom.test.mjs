@@ -1,0 +1,68 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {Window} from 'happy-dom';
+import {SpringWorkspace} from '../frontend/spring.js';
+
+const html = `<section><button type="button" data-spring-refresh>Actualizar</button>
+  <details open><form data-spring-path="patients">
+    <input name="id" value="patient-1"><input name="revision" value="1">
+    <input name="nombre" value="FICTICIO"><button type="submit">Guardar</button>
+  </form></details><p>Respuesta del servicio</p></section>`;
+const tick = () => new Promise(resolve=>setTimeout(resolve,0));
+async function idle(client) {
+  for(let i=0;i<50;i++){await tick();if(!client.busy)return;}
+  assert.fail('The client remained busy after the request settled.');
+}
+
+test('MVC DOM actions load, submit and refresh using the active Bearer without cookies',async()=>{
+  const window = new Window(), saved={document:globalThis.document,FormData:globalThis.FormData,fetch:globalThis.fetch};
+  const auth={currentUser:{uid:'accountA',emailVerified:true,getIdToken:async()=>'test-token'}};
+  const requests=[], root=window.document.createElement('main');
+  window.document.body.append(root);
+  const client=new SpringWorkspace(auth,'accountA');
+  try{
+    globalThis.document=window.document;globalThis.FormData=window.FormData;
+    globalThis.fetch=async(url,options)=>{
+      requests.push({url,options});
+      return {status:200,headers:{get:()=> 'text/html'},text:async()=>html};
+    };
+    client.mount(root);await idle(client);
+    assert.equal(root.getAttribute('aria-busy'),'false');
+    assert.match(root.textContent,/Respuesta del servicio/);
+    const input=root.querySelector('[name="nombre"]');input.value='FICTICIO EDITADO';
+    input.dispatchEvent(new window.Event('input',{bubbles:true}));
+    root.querySelector('form').dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
+    await idle(client);
+    assert.equal(requests[1].url,'/api/spring/patients');
+    assert.equal(requests[1].options.body.get('nombre'),'FICTICIO EDITADO');
+    root.querySelector('[data-spring-refresh]').dispatchEvent(new window.Event('click',{bubbles:true}));
+    await idle(client);
+    client.remoteChanged();await idle(client);
+    assert.equal(requests.length,4);
+    for(const {options} of requests){
+      assert.equal(options.headers.Authorization,'Bearer test-token');
+      assert.equal(options.credentials,'omit');
+    }
+    assert([...root.querySelectorAll('button,input')].every(node=>!node.disabled));
+  }finally{
+    client.close();Object.assign(globalThis,saved);window.close();
+  }
+});
+
+test('unexpected asynchronous MVC errors are visible and cannot overwrite a revoked workspace',async()=>{
+  const window=new Window(), saved=globalThis.document;
+  const root=window.document.createElement('main');window.document.body.append(root);
+  const client=new SpringWorkspace({currentUser:{uid:'accountA',emailVerified:true}},'accountA');
+  client.root=root;
+  client.load=async()=>{throw Error('Fallo de operación: borrador conservado');};
+  try{
+    globalThis.document=window.document;
+    client.requestLoad();await tick();
+    assert.match(root.querySelector('[role="alert"]').textContent,/borrador conservado/);
+    client.active=false;root.textContent='Espacio de la nueva cuenta';
+    client.requestLoad();await tick();
+    assert.equal(root.textContent,'Espacio de la nueva cuenta');
+  }finally{
+    client.close();globalThis.document=saved;window.close();
+  }
+});

@@ -1,0 +1,182 @@
+"""Update safety: immutable artifacts, literal secrets, scope and recoverable state."""
+import hashlib
+from io import BytesIO
+import json
+from pathlib import Path
+import sys
+import tarfile
+import tempfile
+import unittest
+from unittest.mock import patch, Mock
+
+sys.path.insert(0, str(Path(__file__).parent / "integrated"))
+import install as update
+
+
+class IntegratedUpdateTests(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.root = Path(self.directory.name)
+
+    def archive(self, change=None, extra=None):
+        files = {n: b"fixture" for n in ["web/manage.py", "web/config/urls.py", "web/requirements.txt",
+            "web/inventory/migrations/0001_initial.py", "web/portal/prescription_ai/views.py",
+            "spring/portal/target/portal-1.0.0-SNAPSHOT.jar",
+            "spring/supervision/target/supervision-1.0.0-SNAPSHOT.jar"]}
+        if change:
+            files.update(change)
+        manifest = {"files": {n: hashlib.sha256(b).hexdigest() for n, b in files.items()}}
+        p = self.root / "runtime.tar.gz"
+        with tarfile.open(p, "w:gz") as bundle:
+            for name, content in {**files, "SOURCE_MANIFEST.json": json.dumps(manifest).encode()}.items():
+                info = tarfile.TarInfo(name)
+                info.size = len(content)
+                bundle.addfile(info, BytesIO(content))
+            if extra:
+                bundle.addfile(extra)
+        return p, update.digest(p)
+
+    def test_valid_complete_runtime_is_accepted_without_extraction(self):
+        archive, sha = self.archive()
+        result = update.checked_archive(archive, sha)
+        self.assertIn("web/portal/prescription_ai/views.py", result["files"])
+        self.assertFalse((self.root / "web").exists())
+
+    def test_wrong_release_checksum_fails_before_extraction(self):
+        archive, _ = self.archive()
+        with self.assertRaises(update.UpdateError):
+            update.checked_archive(archive, "0" * 64)
+
+    def test_traversal_absolute_and_private_paths_are_rejected(self):
+        for name in ["../outside", "/etc/private", "web/data/account.json", "web/.venv/site.py", "web\\evil"]:
+            with self.subTest(name=name):
+                archive, sha = self.archive({name: b"private"})
+                with self.assertRaises(update.UpdateError):
+                    update.checked_archive(archive, sha)
+
+    def test_symlink_hardlink_and_duplicate_members_are_rejected(self):
+        for kind in [tarfile.SYMTYPE, tarfile.LNKTYPE, tarfile.REGTYPE]:
+            extra = tarfile.TarInfo("web/manage.py")
+            extra.type = kind
+            extra.linkname = "/etc/private"
+            archive, sha = self.archive(extra=extra)
+            with self.subTest(kind=kind), self.assertRaises(update.UpdateError):
+                update.checked_archive(archive, sha)
+
+    def test_missing_component_or_extra_unmanifested_file_is_rejected(self):
+        archive, sha = self.archive()
+        with tarfile.open(archive) as source:
+            payload = {m.name: source.extractfile(m).read() for m in source.getmembers()}
+        for name in ["web/manage.py", "SOURCE_MANIFEST.json"]:
+            p = self.root / (name.replace("/", "-") + ".tar")
+            with tarfile.open(p, "w") as bundle:
+                for n, content in payload.items():
+                    if n != name:
+                        info = tarfile.TarInfo(n)
+                        info.size = len(content)
+                        bundle.addfile(info, BytesIO(content))
+            with self.assertRaises(update.UpdateError):
+                update.checked_archive(p, update.digest(p))
+
+    def test_literal_environment_roundtrip_does_not_execute_substitution(self):
+        path = self.root / "web.env"
+        values = {"DJANGO_SECRET_KEY": "literal-$(touch UNEXPECTED)-$HOME-'quoted'", "EMPTY": ""}
+        update.write_env(path, values)
+        self.assertEqual(update.read_env(path), values)
+        self.assertFalse((self.root / "UNEXPECTED").exists())
+
+    def test_duplicate_and_unsupported_environment_syntax_fail_closed(self):
+        path = self.root / "web.env"
+        for text in ["A=1\nA=2", "export A=secret", 'A="unterminated', "A=secret\\escape"]:
+            path.write_text(text)
+            with self.subTest(text=text), self.assertRaises(update.UpdateError):
+                update.read_env(path)
+
+    def test_configuration_preserves_django_identity_and_rejects_missing_key(self):
+        original = {"DJANGO_SECRET_KEY": "existing-" * 10, "DJANGO_DATA_DIR": str(update.BASE / "shared"),
+            "DISPENSALUD_SUPERVISION_TOKEN": "server-only", "OTHER_COURSE_VALUE": "preserve",
+            "FIRESTORE_EMULATOR_HOST": "127.0.0.1:8089"}
+        result = update.candidate_environment(original)
+        self.assertEqual(result["DJANGO_SECRET_KEY"], original["DJANGO_SECRET_KEY"])
+        self.assertEqual(result["OTHER_COURSE_VALUE"], "preserve")
+        self.assertNotIn("DISPENSALUD_SUPERVISION_TOKEN", result)
+        self.assertNotIn("FIRESTORE_EMULATOR_HOST", result)
+        self.assertEqual(result["DISPENSALUD_FIREBASE_EMULATORS"], "false")
+        self.assertEqual(result["DISPENSALUD_SPRING_URL"], "http://127.0.0.1:8091")
+        with self.assertRaises(update.UpdateError):
+            update.candidate_environment({**original, "DJANGO_SECRET_KEY": ""})
+        with self.assertRaises(update.UpdateError):
+            update.candidate_environment({**original, "DJANGO_DATA_DIR": "/other-course"})
+
+    def test_service_scope_separates_secrets_and_keeps_loopback_upstream(self):
+        portal, supervisor, web = [update.unit_text(n) for n in ["portal", "supervision", "web"]]
+        self.assertIn("DynamicUser=yes", portal)
+        self.assertIn("portal.env", portal)
+        self.assertNotIn("web.env", portal)
+        self.assertIn("supervision.env", supervisor)
+        self.assertIn("MemoryMax=512M", supervisor)
+        self.assertIn("web.env", web)
+        self.assertIn("MemoryMax=384M", web)
+        self.assertIn("/shared", web)
+        for text in [portal, supervisor, web]:
+            self.assertNotIn("nginx.service", text)
+            self.assertNotIn("mosquitto", text)
+            self.assertNotIn("GEMINI_API_KEY=", text)
+            self.assertIn("ProtectSystem=strict", text)
+
+    def test_http_smoke_rejects_failed_auth_boundary(self):
+        with patch.object(update, "http_status", return_value=(200, b"")):
+            with self.assertRaisesRegex(update.UpdateError, "HTTP"):
+                update.smoke(18002)
+
+    def test_ai_stdin_cannot_modify_active_configuration(self):
+        obj = object.__new__(update.Installer)
+        obj.state = {"phase": "active"}
+        with self.assertRaises(update.UpdateError):
+            obj.configure_ai(True)
+
+    def test_modified_live_environment_blocks_activation_before_stop(self):
+        obj = object.__new__(update.Installer)
+        obj.state = {"phase": "prepared", "previous": str(self.root), "previousEnvSha256": "old"}
+        (self.root / "web.env").write_text("EXAMPLE=changed")
+        with patch.object(update, "CFG", self.root), patch.object(obj, "current", return_value=self.root), patch.object(obj, "check_units"), patch.object(obj, "check_ports"), patch.object(obj, "run") as run:
+            with self.assertRaisesRegex(update.UpdateError, "entorno activo"):
+                obj.activate()
+        run.assert_not_called()
+
+    def test_changed_current_blocks_rollback_before_stopping_services(self):
+        obj = object.__new__(update.Installer)
+        obj.state = {"backupReady": True, "previous": "/old", "release": "/candidate"}
+        with patch.object(obj, "current", return_value=Path("/someone-else")), patch.object(obj, "run") as run:
+            with self.assertRaises(update.UpdateError):
+                obj.rollback()
+        run.assert_not_called()
+
+    def test_working_directory_is_explicit_for_subprocesses(self):
+        obj = object.__new__(update.Installer)
+        obj.log = self.root / "install.log"
+        with patch.object(update, "BASE", self.root), patch.object(update.subprocess, "run", return_value=Mock(returncode=0)) as run:
+            obj.run("validate", ["program"])
+        self.assertEqual(run.call_args.kwargs["cwd"], self.root)
+
+    def test_venv_link_ownership_cannot_change_interpreter_target(self):
+        folder = self.root / "release"
+        folder.mkdir()
+        (folder / "python").write_text("interpreter link fixture")
+        outside_owner = {"uid": 0}
+        def chown(path, uid, gid, follow_symlinks=True):
+            if Path(path).name == "python" and follow_symlinks:
+                outside_owner["uid"] = uid
+        with patch.object(update.os, "chown", side_effect=chown, create=True):
+            update.build_ownership(folder, 1001, 1001)
+        self.assertEqual(outside_owner["uid"], 0)
+
+    def test_diagnostics_remove_env_credentials_and_bearer_tokens(self):
+        value = "a-private-env-secret-value"
+        raw = "Failure at /home/ubuntu\n" + value + "\nAuthorization: Bearer abc123\nAQ." + "x" * 25
+        output = update.redact_log(raw, [value])
+        self.assertNotIn(value, output)
+        self.assertNotIn("abc123", output)
+        self.assertNotIn("AQ.", output)
+        self.assertIn("/home/ubuntu", output)

@@ -112,7 +112,7 @@ function Standalone() {
               {error}
             </p>
           )}
-          <button className="btn btn-primary" disabled={busy}>
+          <button type="submit" className="btn btn-primary" disabled={busy}>
             {busy ? 'Ingresando…' : 'Ingresar'}
           </button>
         </form>

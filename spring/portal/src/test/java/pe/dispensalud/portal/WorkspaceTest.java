@@ -25,6 +25,12 @@ class WorkspaceTest {
     @Test void unauthenticatedWorkspaceIsRejected() throws Exception {
         mvc.perform(get("/workspace")).andExpect(status().isUnauthorized());verifyNoInteractions(repository);
     }
+    @Test void cookiesAndFormTokensCannotAuthorizeMutations() throws Exception {
+        mvc.perform(post("/patients").cookie(new jakarta.servlet.http.Cookie("JSESSIONID","fictitious-session"))
+            .param("access_token","fictitious-token").param("nombre","FICTICIO"))
+            .andExpect(status().isUnauthorized());
+        verifyNoInteractions(repository);
+    }
     @Test void createsPatientThroughMvcServiceAndPort() throws Exception {
         mvc.perform(post("/patients").with(jwt().jwt(j->j.subject("accountA")))
             .param("id","9be72146-2670-4676-96b2-171b76c79026").param("revision","0").param("mutationId","b93b5940-dfe3-4ce6-a3ab-044d93944277")
