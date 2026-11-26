@@ -95,6 +95,26 @@ Jenkins y GitHub Actions ejecutan estos mismos pasos. `RUN_SONAR=false` no
 acredita SonarQube. No se inventa un umbral de rúbrica ni se confunde cobertura
 unitaria con cobertura de los recorridos de navegador.
 
+Para repetir la aceptación conjunta, construya Android y abra un AVD de pruebas
+aislado. Deje libres 8005, 8091, 8092, 8089 y 9098; el runner inicia y detiene sus
+propios servicios. `emulator-5560` debe ser el número del AVD de pruebas activo.
+La opción `--live-ai` exige una credencial privada del servidor en
+`data/ai.local.json` (`apiKey`, `model`) o `GEMINI_API_KEY`; solo Django la recibe.
+
+```powershell
+cd D:\dispensalud-antigravity
+.\gradlew.bat assembleDebug assembleDebugAndroidTest
+cd D:\dispensalud-web
+node web/tests/joint.product.mjs --android-root D:\dispensalud-antigravity --serial emulator-5560 --live-ai
+```
+
+El resultado y las capturas quedan en `build/joint-verification/<ejecución>/`.
+Se prueban dos cuentas de Auth/Firestore Emulator, las pantallas web/Android,
+Room, Spring, DRF/ORM y dos inferencias reales. Los eventos del ESP32 proceden
+de un **cliente de prueba de API**; no acreditan sensores ni montaje físico.
+Las inferencias respetan el intervalo mínimo de un minuto y utilizan cantidades
+de registros ficticios persistidos, sin enviar nombres ni medicamentos al modelo.
+
 ## Configuración y despliegue
 
 `.env.example` describe las variables; no se carga automáticamente. La

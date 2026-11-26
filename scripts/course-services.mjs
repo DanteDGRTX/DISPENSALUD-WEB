@@ -21,13 +21,20 @@ export async function stopOwned(child){
   if(process.platform==='win32')await new Promise(done=>spawn(resolve(process.env.SystemRoot??'C:/Windows','System32/taskkill.exe'),['/PID',String(child.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'}).on('exit',done));
   else {child.kill('SIGTERM');await new Promise(done=>child.once('exit',done));}
 }
-export async function startServices({port=8005,management=8091,supervision=8092,emulator=true,output=resolve(web,'build/course-browser')}={}){
+export async function startServices({port=8005,management=8091,supervision=8092,emulator=true,output=resolve(web,'build/course-browser'),localTestAi=null}={}){
   const env=courseEnvironment({emulator,management,supervision,output});
+  const djangoEnv={...env};
+  if(localTestAi){
+    if(!emulator || typeof localTestAi.apiKey!=='string' || localTestAi.apiKey.length<16)
+      throw Error('La inferencia de prueba exige emuladores aislados y una credencial privada explícita.');
+    Object.assign(djangoEnv,{DISPENSALUD_AI_ENABLED:'1',DISPENSALUD_AI_LOCAL_CONFIG:'0',
+      GEMINI_API_KEY:localTestAi.apiKey,DISPENSALUD_AI_MODEL:localTestAi.model??'gemini-3.5-flash-lite'});
+  }
   await freePorts([port,management,supervision]);await mkdir(output,{recursive:true});
   const children=[],streams=[];
-  const launch=(name,command,args,cwd=root)=>{
+  const launch=(name,command,args,cwd=root,childEnv=env)=>{
     const log=createWriteStream(resolve(output,name+'.log'),{flags:'a'});streams.push(log);
-    const child=spawn(command,args,{cwd,env,windowsHide:true,stdio:['ignore','pipe','pipe']});
+    const child=spawn(command,args,{cwd,env:childEnv,windowsHide:true,stdio:['ignore','pipe','pipe']});
     child.once('error',()=>{child.startFailed=true;});
     child.stdout.pipe(log,{end:false});child.stderr.pipe(log,{end:false});children.push(child);return child;
   };
@@ -52,7 +59,7 @@ export async function startServices({port=8005,management=8091,supervision=8092,
     const migration=launch('migrate',python,['manage.py','migrate','--noinput'],web);
     const migrated=await new Promise((done,reject)=>{migration.once('exit',done);migration.once('error',reject);});
     if(migrated!==0)throw Error('No se pudieron preparar las migraciones de Django e inventario.');
-    const django=launch('django',python,['manage.py','runserver',`127.0.0.1:${port}`,'--noreload'],web);
+    const django=launch('django',python,['manage.py','runserver',`127.0.0.1:${port}`,'--noreload'],web,djangoEnv);
     await ready(django,`http://127.0.0.1:${port}/salud/`);
     return {base:`http://localhost:${port}`,management:`http://127.0.0.1:${management}`,stop,startSupervision,
       stopSupervision:()=>stopOwned(supervisor),output,
