@@ -18,6 +18,7 @@ class TokenBoundaryTests(TestCase):
             ("POST", "/api/devices/v1/", "application/json"),
             ("PUT", "/api/photos/v1/profile/", "image/jpeg"),
             ("POST", "/api/ai/v1/prescriptions/extract/", "image/jpeg"),
+            ("POST", "/api/ai/v1/care-summary/", "application/json"),
             ("POST", "/api/spring/patients", "application/x-www-form-urlencoded"),
         ]
         with patch("portal.private_photos.identity.remote_json") as remote, patch("portal.devices.store.client") as database:

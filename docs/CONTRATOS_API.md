@@ -91,6 +91,38 @@ hallazgo operativo presentado al usuario; no diagnostica ni cambia medicación.
 
 ## Equipos fotos y configuración
 
+### Resumen operativo Android con IA
+
+`POST /api/ai/v1/care-summary/` requiere Bearer Firebase verificado, JSON de
+máximo 4096 bytes y los campos `patientId`, `requestId` UUID, `fingerprint`
+(64 hex) y `snapshot`. Se comprueba propiedad del paciente mediante el token.
+El snapshot contiene `date` ISO y enteros `activeTreatments`, `due`, `taken`,
+`missed`, `pending`, `unreadAlerts` (0..50000); due = taken + missed + pending.
+
+Son contadores de los repositorios locales de la cuenta Android; el servidor
+no los presenta como una lectura actual del Firestore remoto. Al modelo se
+envían solo los seis contadores, sin fecha, IDs, nombres, medicamentos, contactos
+ni fotos. Si no hay tratamientos activos u oportunidades vencidas se devuelve
+`{schemaVersion:1,status:"insufficient",fingerprint}` sin inferencia.
+
+Éxito: `{schemaVersion:1,status:"ready",summary,provider,generatedAt,fingerprint}`.
+`generatedAt` es UTC ISO con Z y representa generación, no última sincronización.
+El cliente descarta respuestas de otro snapshot, paciente o sesión; muestra el
+origen local de sus registros, la fecha del resultado y errores sin simular IA.
+
+Se comparte la cuota persistente de recetas (por defecto 5 solicitudes/UID/día
+y 20 globales/día UTC). Un requestId repetido se rechaza con 409; no se repite
+silenciosamente la inferencia de esa petición. Solo un fallo transitorio HTTP
+500/502/503/504 admite un reintento interno, dentro de 28 s de presupuesto del
+proveedor; 429 y errores de validación no se reintentan automáticamente. No se
+escribe ningún tratamiento, dosis ni evento de hardware.
+
+Errores JSON siguen `{error:{code,message}}`: 400 validación, 401/403 identidad,
+404 paciente ajeno/ausente, 405 método, 409 repetición, 413 tamaño, 415 formato,
+429 cuota, 502 respuesta inválida y 503 indisponibilidad. Todas las respuestas
+son privadas `no-store`. La configuración privada usa las mismas variables de
+proveedor que recetas; ninguna clave va al APK.
+
 El contrato de `/api/devices/v1/` se mantiene en [ESP32_API.md](ESP32_API.md).
 El humano usa su token; el ESP32 usa la clave propia del equipo. La agenda se
 consulta periódicamente y los eventos conservan `id`, `occurrenceId`, `slot`,
