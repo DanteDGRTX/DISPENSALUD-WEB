@@ -1,204 +1,158 @@
-# Reporte local de calidad — Labs 13 y 14
+# Calidad y alcance de la auditoría actual
 
-**Análisis local:** 22/11/2026. **Estado actualizado:** 23/11/2026.
-**Base Git:** `aa099e5`, rama `codex/enterprise-inventory`.
-Los cambios permanecen sin commit/push. El propietario ya desplegó el paquete
-local de la aplicación en AWS, instaló Jenkins/Sonar y conectó el agente CI.
-Las métricas de análisis de este reporte siguen correspondiendo a Sonar local;
-no se ha ejecutado todavía el análisis del proyecto en Sonar remoto.
-Este es un reporte técnico para reunir evidencias; no sustituye la monografía,
-la revisión cruzada de compañeros ni las entregas originales de los sprints.
+26/11/2026. Bases auditadas: web `9fea4e0`, Android `11bc91b`. Rama de trabajo:
+`codex/auditoria-cuatro-cursos-20261126`. Los commits y hashes del cierre se
+registran en `build/audit-four-courses/final-audit.json`.
 
-## Comprobación de los PR en GitHub · 23/11/2026
+El producto integra Django/DRF/ORM, React, dos servicios Spring y Android.
+Este reporte técnico distingue ejecución local, servicio externo e historia.
+No sustituye el informe académico ni acredita reuniones, revisiones de compañeros
+o cuatro sprints. La matriz detallada está en `CUMPLIMIENTO.md`.
 
-El propietario publicó web `5ea0763` y Android `b6a7f6d`, y abrió los PR
-[web #2](https://github.com/DanteDGRTX/DISPENSALUD-WEB/pull/2) hacia `main` y
-[Android #3](https://github.com/DanteDGRTX/DISPENSALUD-ANDROID/pull/3) hacia `master`.
-Ambos estaban abiertos y sin conflictos al consultarlos; aún no tenían revisiones.
+## Pruebas locales actuales
 
-El [primer Actions del PR web](https://github.com/DanteDGRTX/DISPENSALUD-WEB/actions/runs/45195282103)
-pasó instalación, comprobaciones estáticas, compilación y pruebas/cobertura.
-La integración pasó 19 de 20 casos: falló el ancho móvil de `/historial/`.
-Por ese fallo se omitió el empaquetado; no es una ejecución aprobada.
+`web/.venv/Scripts/python.exe scripts/ci.py all` terminó el 26/11/2026 a las
+13:51:47 UTC. Los resultados pertenecen a la implementación auditada; los cambios
+posteriores de documentación no se presentan como un nuevo análisis Sonar.
 
-La reproducción con Chromium Linux midió 398 px de contenido en un viewport de
-390 px. Se ajustaron las columnas de filtros a `minmax(0,1fr)`. Al continuar,
-apareció otro desbordamiento de 405 px en el panel con A+; sus accesos rápidos
-pasan a una columna con texto ampliado en móvil. Las cuatro pruebas de diseño
-y navegación pasaron localmente con ambos ajustes y emuladores ficticios.
-La prueba conserva sus aserciones de ancho y ahora informa medidas en el error.
-Evidencia ignorada: `build/ci/responsive-linux/`. Falta publicar esta corrección
-y confirmar el resultado del nuevo Actions antes de considerar aprobado el PR.
-Esto no sustituye Jenkins/Sonar remotos, revisiones humanas ni actualización AWS.
+| Suite | Ejecutadas | Aprobadas | Fallidas | Omitidas |
+|---|---:|---:|---:|---:|
+| Django, DRF, inventario y API | 116 | 116 | 0 | 0 |
+| JavaScript, clientes y DOM | 28 | 28 | 0 | 0 |
+| Spring core, portal y supervisión | 23 | 23 | 0 | 0 |
+| Scripts | 23 | 23 | 0 | 0 |
+| Despliegue y empaquetado | 57 | 57 | 0 | 0 |
+| Integración navegador, SQLite, JVM y Firebase Emulator | 21 | 21 | 0 | 0 |
+| **Total web** | **268** | **268** | **0** | **0** |
 
-## Resultado de pruebas
+Fuentes: `build/ci/all-result.json`, `summary.json`, `reports/` y `logs/`.
+Los XML se cuentan por suite, sin sumar otra vez sus agregados o copias.
+La cifra «142 pruebas» no describe esta ejecución.
 
-Última ejecución completa: `web/.venv/Scripts/python.exe scripts/ci.py all`.
+Android tiene sus resultados separados: 191 JVM/Robolectric en Firestore Emulator
+y 13 pruebas de reglas, sin omisiones, en `D:/dispensalud-antigravity/build/audit-four-courses/sync.log`.
+Su construcción y lint están en `android-build.log`: 0 errores y 54 advertencias
+de lint. Equipos/fotos ejecutaron dos casos instrumentados contra servicios locales
+reales, cero omisiones, en `services/result.json` del mismo directorio.
+Sin `--live-ai`, el runner ahora selecciona únicamente esos dos casos y no cuenta
+una inferencia omitida como una prueba aprobada. La IA real y el recorrido entre
+clientes se verifican aparte; sus recibos finales se enlazan desde la matriz.
 
-| Suite | Aprobadas | Fallos | Omitidas |
-|---|---:|---:|---:|
-| Django portal, inventario y backend IA | 78 | 0 | 0 |
-| JavaScript: contrato, clientes y DOM Spring | 21 | 0 | 0 |
-| Spring core, portal y supervisión | 22 | 0 | 0 |
-| Scripts, configuración IA y política del paquete | 18 | 0 | 0 |
-| Utilidades de despliegue | 6 | 0 | 0 |
-| Integración: emuladores, navegador, JVM y BD | 20 | 0 | 0 |
-| **Total** | **165** | **0** | **0** |
+## Cobertura local actual
 
-Se comprobaron pacientes, tratamientos/dosis/historial, fotos privadas, aislamiento
-por cuenta, concurrencia/reintento, inventario, API y servicio de supervisión
-independiente. Se añadió regresión de identidad de horarios Android, acciones DOM
-MVC, rechazo de cookies/tokens de formulario y errores asíncronos visibles.
-Los usuarios e imágenes de integración son ficticios y solo usan emuladores.
-La comprobación real del proveedor Gemini se ejecutó por separado: una imagen
-ficticia sin datos personales, respuesta correcta en 2,88 s. Evidencia original
-`build/ci/prescription-ai-live.json`. No acredita por sí sola el recorrido Android
-con sesión Firebase real ni una instalación en AWS.
-
-Reportes originales: `build/ci/summary.json`, `all-result.json`, `reports/`,
-`coverage/` y logs. Los reportes se limpian dentro de su directorio acotado antes
-de cada suite para evitar duplicar resultados de ejecuciones anteriores.
-
-## Cobertura medida
-
-| Fuente | Cobertura de líneas |
+| Fuente y denominador | Cobertura de líneas |
 |---|---:|
-| Python web | 81,72 % |
-| Python web + scripts, denominador ampliado | 65,83 % |
-| Backend IA de recetas | 97,26 % |
-| JavaScript frontend completo | 17,54 % |
+| Python web y scripts incluidos en coverage.py | 65,22 % |
+| JavaScript frontend incluido en c8 | 21,08 % |
 | Java core | 92,52 % |
-| Java portal | 54,87 % |
+| Java portal | 58,41 % |
 | Java supervisión | 85,71 % |
-| SonarQube global, con su propia agregación | 47,5 % |
-| Código nuevo/cambiado según SonarQube | **92,9 %** |
 
-Las herramientas tienen alcances y denominadores distintos; no sumar porcentajes.
-Los recorridos de navegador no se convierten en cobertura instrumentada del
-JavaScript del navegador. Se conserva la medición baja del frontend completo
-como deuda real; no se excluyen pantallas para inflar la cifra.
-La cobertura Python ahora instrumenta también scripts (29,32 % global de esos
-scripts), además de la web. Por eso el agregado 65,83 % no se compara directamente
-con el 78,81 % anterior que solo medía web. No se ocultan las utilidades sin cubrir.
+Fuente: `build/ci/summary.json` y sus reportes originales. Estos porcentajes no
+son una cobertura conjunta de Android y web ni una medición de código nuevo.
+La cobertura del navegador no está instrumentada; pasar un recorrido no convierte
+automáticamente todas sus líneas en cobertura registrada. No se suman porcentajes.
 
-## SonarQube real
+## SonarQube ejecutado sobre el código corregido
 
-Servidor local Community Build **26.11.0.134175**, PostgreSQL persistente,
-SonarScanner CLI **8.4.0.16527**, imágenes fijadas por digest. El escáner analizó
-una copia de las fuentes reales con hashes, bytecode y reportes reales de cobertura.
-No se trata de un análisis de Android ni de un análisis desplegado en AWS.
+Se ejecutó SonarScanner real en el agente aislado de AWS, con fuentes y cobertura
+locales actuales. No fue un pipeline Jenkins y no desplegó la aplicación. El
+análisis del proyecto `DispenSalud-PillBox-Pro`, revisión SCM
+`de599a6612a757fe39ade48542472e08f74d9443`, terminó correctamente:
+`d85ebffc-df11-4b3c-aeba-f5d3e6918e29`, fecha de análisis **26/11/2026
+22:13:54 UTC (17:13:54 Lima)**. La computación finalizó a las 22:14:48 UTC.
+La rama Git auditada es `codex/auditoria-cuatro-cursos-20261126`; se analizó el
+proyecto Sonar principal, sin crear un análisis de rama separado.
 
-| Métrica | Primer análisis | Último análisis |
+| Métrica actual | Resultado | Umbral del gate cuando aplica |
 |---|---:|---:|
-| Bugs pendientes | 16 | **0** |
-| Vulnerabilidades pendientes | 4 | **0** |
-| Security Hotspots | 0 | **0** |
-| Code Smells pendientes | 12 | **11** |
-| Duplicación | 0,0 % | **0,0 %** |
+| Bugs / vulnerabilidades / code smells pendientes | 0 / 0 / 0 | Cero incidencias nuevas |
+| Security Hotspots | 0, lista de API vacía | Sin revisiones ficticias |
+| Cobertura global agregada por Sonar | 50,1 % | No es la métrica nueva |
+| Cobertura global de líneas | 48,9 % | No es la métrica nueva |
+| Cobertura de código nuevo | **85,5 %** | Al menos 80 % |
+| Líneas nuevas que cubrir | 116 | Denominador efectivo |
+| Duplicación global / nueva | 0,0 % / 0,0 % | Nueva como máximo 3 % |
+| Incidencias nuevas | 0 | Como máximo 0 |
+| **Quality Gate** | **OK** | Condiciones evaluadas, no ignoradas |
 
-**Quality Gate final: aprobado.** Se mantuvieron las condiciones originales:
-80 % mínimo de cobertura de código nuevo (obtenido 92,9 %), duplicación nueva
-<=3 % (obtenido 0,0 %) y cero hallazgos nuevos (obtenido 0).
-La primera pasada verde era una línea base; tras modificar código, el gate falló
-por 58,3 % de cobertura nueva. Se añadieron pruebas de comportamiento y se volvió
-a medir hasta aprobar; no se rebajó el umbral ni se desactivaron reglas.
-La ampliación IA hizo fallar inicialmente el gate con 73,5 % y tres avisos.
-Se añadieron ocho pruebas de seguridad/configuración del CLI y se incorporó su
-cobertura real al XML, además de revisar individualmente los avisos descritos abajo.
+La base de código nuevo es **PREVIOUS_VERSION `2528e6f861c0`**, del
+26/11/2026 a las 04:07:05 UTC. Durante las dos iteraciones de esta auditoría se
+mantuvo `projectVersion=9fea4e0e1279` para conservar esa base; la revisión SCM de
+la segunda sí es `de599a6`. No se cambió manualmente la base, no se redujeron
+umbrales ni se excluyó código para pasar. Las fuentes empaquetadas se identifican
+por commit y SHA256 en `sonar-source.json`; los cambios posteriores de esta matriz
+y reporte son documentación, no otra ejecución del producto.
 
-Evidencias: `build/quality/scanner-ai-final.log`, `sonar-report.json`,
-`scan-source-manifest.json`, `sonar-before.json` y `reviewed-findings.json`.
-Los 11 smells restantes pertenecen a aserciones del script manual de capturas
-`web/tests/visual-adjustments.capture.mjs`; quedan como deuda de mantenibilidad,
-sin atribuir al proyecto ausencia total de deuda.
+La primera ejecución de la implementación `9fea4e0` **falló**:
+análisis `e66b7b2e-e012-4794-b4b7-c45c5ebe19d3`, 16 incidencias nuevas aunque
+la cobertura nueva ya era 85,5 %. Se conservaron ese resultado y su log:
 
-## Correcciones y revisiones justificadas
+- Quince `javascript:S8784`: el guion conjunto contenía aserciones fuera de un
+  caso reconocido. El commit `de599a6` lo convirtió en un `node:test` real y
+  cerró navegador/SDK antes de detener emuladores. La repetición completa aprobó
+  un caso contenedor, 12 comprobaciones y cero omisiones; las incidencias
+  desaparecieron en el nuevo análisis, sin suprimir la regla.
+- Una `python:S4502` en `care_summary.py`: se revisó específicamente el
+  endpoint. Solo acepta identidad mediante cabecera Bearer validada y
+  pertenencia del paciente; no usa cookies, `request.user`, Basic ni token en
+  formulario/URL. `TokenBoundaryTests` con CSRF enforcement confirmó que una
+  cookie Admin válida no autoriza ninguna de las cinco API y que Admin conserva
+  protección CSRF. El hallazgo se clasificó **FALSE-POSITIVE**, con comentario
+  y recibo `csrf-review.json`. Es revisión técnica del asistente, no aprobación
+  de un compañero ni afirmación general sobre todas las API sin sesión. Se
+  contrastó con [Django CSRF](https://docs.djangoproject.com/en/5.2/ref/csrf/) y
+  [DRF SessionAuthentication](https://www.django-rest-framework.org/api-guide/authentication/#sessionauthentication).
 
-- Ordenación explícita de cadenas HH:mm: conserva las identidades SHA-256
-  compartidas con Android, comprobadas con vectores y reordenación de horarios.
-- Promesas del cliente MVC y del editor de fotos: errores atendidos y visibles;
-  respuestas o errores de una cuenta revocada no sustituyen su nueva pantalla.
-- Formulario de acceso React: tipo submit explícito. Plantilla Thymeleaf: título
-  y asociaciones HTML de respaldo, manteniendo los IDs dinámicos únicos.
-- Terminación de procesos temporales Windows: ejecutable System32 absoluto y
-  únicamente PID propiedad de la suite, sin búsqueda de taskkill por PATH.
-- Spring declara explícitamente deshabilitados Basic, login de formulario y
-  logout; mantiene identidad Bearer y sesiones stateless.
+Recibos ignorados por Git en `build/audit-four-courses/`:
+`sonar-execution.log`, `sonar-execution-fixed.log`, `sonar-current-metrics.json`,
+`csrf-review.json`, `boundary-rerun.xml` y `sonar-source.json`. La credencial
+temporal de análisis se revocó al finalizar; no se imprimió ni se incluyó en el
+paquete. La repetición focal de CSRF no se suma otra vez a las 116 de Django.
 
-Se revisaron individualmente cuatro falsos positivos, con comentario y transición
-registrados en SonarQube, sin excluir archivos ni suprimir reglas:
+**La afirmación 80,5 % no corresponde a una métrica actual acreditada.** El valor
+actual es 85,5 % con el alcance/base anteriores. El 92,9 % de un reporte previo
+y el análisis histórico `2528e6f` no se trasladan al commit nuevo. La cobertura
+Sonar no incluye Android ni líneas de navegador no instrumentadas. Sigue sin
+haber evidencia actual de SonarLint/IDE.
 
-1. CSRF en Spring: API con JWT en Authorization y sin identidad por cookies.
-   La prueba `cookiesAndFormTokensCannotAuthorizeMutations` verifica rechazo 401.
-2. CSRF en fotos Django: Bearer y validación de Origin; cookies de sesión/CSRF
-   no autorizan escrituras. Prueba de origen ajeno, token en URL y ausencia de Bearer.
-3. CSRF en el proxy Django: no reenvía Cookie, exige Bearer y comprueba origen.
-   La administración Django conserva su middleware CSRF normal.
-4. tabindex de la tabla de trazabilidad: región nombrada con overflow horizontal,
-   foco visible y acceso por teclado; retirarlo empeoraría accesibilidad. Ver
-   [MDN: accesibilidad de overflow](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/overflow#accessibility).
+## Aceptación conjunta del código corregido
 
-Estas decisiones son revisión técnica local y no aprobaciones ficticias de un
-compañero. Deben reexaminarse si cambia el mecanismo de autenticación.
+`build/joint-verification/2026-11-26T22-13-40-587Z/results.json` contiene las doce
+comprobaciones verificadas. Ejecución exacta web `de599a6`, Android `b4cab5c`;
+Node informa **1 passed, 0 failed, 0 skipped**. Ese contenedor y sus dos fases
+Android no se agregan como doce nuevas pruebas unitarias a los totales anteriores.
+La ejecución interrumpida por el usuario no se cuenta como aprobada.
 
-En la ampliación IA se revisaron otros tres falsos positivos, sin suprimir reglas
-ni excluir fuentes. Evidencia: `build/quality/reviewed-ai-findings.json`:
+Se verificaron login/errores, paciente y tratamiento web→Room, agenda
+Android→web, IDs/fechas Lima, aislamiento, fotos/equipo por API, reintentos sin
+duplicar stock, React→DRF→ORM, Spring/decisiones de agentes y fallos visibles.
+Dos respuestas Gemini remotas cambiaron al persistir otro registro manual
+autorizado: tomadas 0→1 y pendientes 2→1, con fingerprints diferentes. Auth y
+Firestore fueron emuladores locales; Gemini fue proveedor real. El ESP32 fue un
+cliente de prueba de API. Faltan recorrido cloud autenticado y ensayo físico.
 
-1. `python:S930`: el analizador desconoce `ImageFont.load_default(size=...)`.
-   La versión fijada Pillow 13.0.0 sí expone ese parámetro: firma inspeccionada,
-   fixture ejecutada por pruebas y llamada real al proveedor aprobadas.
-2. `python:S4502`: endpoint IA con Bearer verificado, revocación, correo verificado,
-   autorización por paciente y Origin; cookies/credenciales en URL no autentican.
-   Las pruebas rechazan tokens inválidos, cuentas ajenas y origen externo.
-3. `python:S3752`: el primer guard de `perform`, llamado inmediatamente por la
-   vista, rechaza cualquier método diferente de POST antes de autenticar o llamar
-   al proveedor. La prueba verifica 405/Allow POST. Se conserva el error JSON con
-   `no-store`; un método seguro no ejecuta inferencias.
+## GitHub, Jenkins y entregables
 
-## Dependencias y secretos
+La web tiene dos destinos: `origin` es el repositorio público del equipo,
+`luisgustavosalcedo53-sys/dispensalud-proyect`; `personal` es
+`DanteDGRTX/DISPENSALUD-WEB`, privado. Sus ramas principales no contienen todavía
+la implementación local auditada: el origen público no tiene los módulos actuales
+de inventario React/ORM ni los dos módulos `spring/`.
 
-La auditoría NPM detectó el gRPC transitivo de Firebase. Se fijó mediante override
-`@grpc/grpc-js=1.14.7`, manteniendo Firebase 13.3.0 y su contrato. Referencias del
-mantenedor: [autenticación de certificados](https://github.com/grpc/grpc-node/security/advisories/GHSA-m9gg-hp2v-232j)
-y [filtración de errores](https://github.com/grpc/grpc-node/security/advisories/GHSA-f596-whhp-79r4).
-La suite completa se repitió después del parche.
+Los PR personales web #1/#2 y Android #3 consultados están abiertos; no tienen
+revisiones registradas. El repositorio público del equipo no devolvió PR.
+Las menciones a PR #101–#206 en hojas académicas no quedan acreditadas por esos
+repositorios. `main`/`master` consultadas indican `protected=false`; el conector
+no permite administrar protección y el endpoint de rulesets privados devolvió 403.
+No se cambiaron visibilidad, permisos, ramas principales ni revisiones ajenas.
 
-- Auditoría NPM de producción: **0 avisos**.
-- Auditoría NPM completa: **0 altos/críticos y 16 moderados de desarrollo**,
-  pendientes de evaluación específica. El CI falla ante avisos altos/críticos.
-- Revisión de archivos versionables: sin hallazgos de sus patrones de secretos
-  ni archivos privados/build prohibidos. No es una auditoría exhaustiva del historial.
-- La configuración pública Firebase del cliente no es una llave Admin.
-- Un diagnóstico local mostró un token temporal Sonar; se revocó y sustituyó.
-  Los secretos activos quedan en `build/quality`, ignorado, y nunca en los reportes
-  de pruebas/artefactos publicados por el pipeline.
+Jenkins y su agente están activos en AWS; el controlador ejecuta Java 21.0.13.
+Eso verifica infraestructura, **no un pipeline**. Jenkins sigue aplazado por
+decisión del usuario. Jenkinsfile y workflow tienen Checkout/Build/Test/Package,
+propagan errores y archivan resultados; falta acreditar ejecución automática de
+estos commits por push, entregas de webhook y sus artefactos remotos.
 
-## Jenkins, documentación y pendientes de cierre
-
-El Jenkinsfile fue validado por el linter del Jenkins local; se fijaron las 69
-versiones de plugins verificadas. El Dockerfile de esa imagen se compiló con el
-archivo de versiones. YAML, XML Maven y cinco diagramas Mermaid fueron validados.
-El paquete runtime incluye inventario/migraciones y ambos JAR, manifiesto y SHA-256;
-no contiene datos de pacientes, claves, bases locales ni entornos de desarrollo.
-
-No se ejecutó un pipeline mediante agente Jenkins ni un webhook GitHub real.
-Esas evidencias y GitHub Actions remoto quedan pendientes de la publicación
-autorizada. Windows/JDK 25 fue el entorno de build/pruebas; el escáner usó JRE 21.
-Estas suites locales no acreditan por sí solas un despliegue. Después el
-propietario completó preparación Linux, activación y comprobaciones AWS con salud
-pública ok. Instaló y conectó el agente CI: disco limitado de 10 GiB, slice
-MemoryMax=5905580032 y cuatro servicios active. Evidencias ignoradas:
-build/ci/aws-active-state.json y build/ci/aws-ci-connected.json. Las medidas
-de arranque/conexión no prueban capacidad bajo la carga completa del pipeline.
-Cada integrante debe instalar y ejecutar SonarQube for IDE en su equipo.
-
-Android no fue editado ni compilado en esta entrega. Antigravity entregó el
-cliente en `8c6cc03`; se revisaron 158 pruebas aprobadas y 1 omitida en sus XML.
-El backend de IA se implementó aquí y su proveedor real pasó la prueba ficticia.
-Antigravity comprobó después el recorrido móvil local en `b6a7f6d`; se revisaron
-hash del APK, XML y capturas. Antigravity completó después el recorrido contra
-AWS HTTPS, contrastado con APK/configuración y cuatro capturas. Falta análisis Sonar Android;
-ver [evidencias y alcance](VALIDACION_ANDROID_IA_LOCAL.md).
-La aplicación ya está en Internet. El informe final, PPT, Drive Spring4 y videos
-esperan completar las evidencias de los cuatro cursos. No se inventaron commits
-ni revisiones de equipo.
+Informes, diagramas, Gantt, carpeta Spring4 y tres videos mantienen pendientes
+de vigencia/entrega en la matriz. No se generaron esos entregables pospuestos,
+no se inventaron ceremonias o participación y no se alteró producción.

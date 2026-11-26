@@ -157,3 +157,10 @@ polaridad, sensores, botones, LEDs, buzzer y LCD. Compilar no acredita el circui
 Contratos: [API e integración](docs/CONTRATOS_API.md),
 [ESP32](docs/ESP32_API.md), [fotos](docs/FOTOS_PRIVADAS_CONTRATO.md).
 Evidencia y límites por curso: [matriz de cumplimiento](docs/CUMPLIMIENTO.md).
+
+La auditoría del 26/11/2026 distingue los destinos Git: `origin` es el repositorio
+público de Luis (`luisgustavosalcedo53-sys/dispensalud-proyect`); `personal` es
+`DanteDGRTX/DISPENSALUD-WEB`, privado. Sus ramas de entrega están atrasadas
+respecto de la implementación local auditada. No intercambie esos destinos al
+publicar. Pruebas y Sonar aprobados local/remotamente no acreditan un push,
+revisión de compañeros ni ejecución de Jenkins; esos pendientes están en la matriz.

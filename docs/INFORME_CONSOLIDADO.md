@@ -1,4 +1,10 @@
-# Informe consolidado DispenSalud
+# Informe consolidado DispenSalud (histórico)
+
+Este texto y su PDF conservan una arquitectura anterior basada en Render,
+Supabase y la API histórica. No son el informe académico de la implementación
+actual. La arquitectura operativa está en `README.md` y `CONTRATOS_API.md`;
+los requisitos de actualización del informe están en `CUMPLIMIENTO.md`.
+La preparación del informe final permanece pospuesta por el usuario.
 
 Noviembre de 2026. Corte documental de la integración local de interfaz.
 

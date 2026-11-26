@@ -1,5 +1,11 @@
 # Arquitectura, datos y cronograma verificable
 
+Material histórico del 22/11/2026. Sus diagramas conservan componentes que
+entonces estaban pendientes y no representan el cierre actual de Android/IA
+y la API del equipo. Se mantienen para referencia; no acreditan cuatro sprints
+ni un cronograma académico ejecutado. La actualización de los diagramas y Gantt
+permanece pospuesta por el usuario; el estado actual está en `CUMPLIMIENTO.md`.
+
 22/11/2026. Diagramas de la integración local; no prueban un despliegue AWS nuevo.
 Android es un proyecto independiente. ESP32 e IA Android continúan pendientes.
 
