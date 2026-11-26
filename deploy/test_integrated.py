@@ -14,6 +14,50 @@ sys.path.insert(0, str(Path(__file__).parent / "integrated"))
 import install as update
 
 
+class IntegratedDeviceConfigTests(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.root = Path(self.folder.name)
+        self.patch = patch.object(update, "CFG", self.root)
+        self.patch.start()
+        self.addCleanup(self.patch.stop)
+        self.pending = self.root / "pending"
+        self.pending.mkdir()
+        self.env = self.pending / "web.env"
+        update.write_env(self.env, {"GEMINI_API_KEY": "fixture-preserved-ai"})
+        self.identity = self.root / "firebase-device-service.json"
+        self.identity.write_text(json.dumps({"type": "service_account", "project_id": "dispensalud-130f5"}))
+        self.identity.chmod(0o600)
+        self.installer = update.Installer.__new__(update.Installer)
+        self.installer.state = {"phase": "prepared", "pending": str(self.pending), "release": str(self.root / "release")}
+        self.installer.owned_run = Mock()
+
+    def test_device_activation_preserves_ai_and_checks_firestore_before_writing(self):
+        self.installer.configure_devices(self.identity)
+        values = update.read_env(self.env)
+        self.assertEqual(values["GEMINI_API_KEY"], "fixture-preserved-ai")
+        self.assertEqual(values["DISPENSALUD_DEVICES_ENABLED"], "1")
+        self.assertEqual(values["GOOGLE_APPLICATION_CREDENTIALS"], self.identity.resolve().as_posix())
+        self.assertIn("check_devices", self.installer.owned_run.call_args.args[1])
+
+    def test_failed_firestore_check_keeps_the_prepared_environment(self):
+        before = self.env.read_bytes()
+        self.installer.owned_run.side_effect = update.UpdateError("fixture read denied")
+        with self.assertRaises(update.UpdateError):
+            self.installer.configure_devices(self.identity)
+        self.assertEqual(self.env.read_bytes(), before)
+
+    def test_wrong_project_or_public_identity_path_cannot_activate(self):
+        self.identity.write_text(json.dumps({"type": "service_account", "project_id": "other-project"}))
+        with self.assertRaises(update.UpdateError):
+            self.installer.configure_devices(self.identity)
+        public = self.pending / "public.json"
+        public.write_text("{}")
+        with self.assertRaises(update.UpdateError):
+            self.installer.configure_devices(public)
+        self.installer.owned_run.assert_not_called()
+
 class IntegratedUpdateTests(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()

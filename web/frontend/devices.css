@@ -1,0 +1,13 @@
+[data-devices-root] { max-width: 100%; }
+[data-devices-root] form { display:grid; gap:1rem; margin-block:1rem; }
+[data-devices-root] label { display:grid; gap:.4rem; font-weight:600; }
+[data-devices-root] input:not([type=checkbox]), [data-devices-root] select { width:100%; min-width:0; padding:.75rem; border:1px solid #b8ced8; border-radius:.6rem; background:#fff; color:#173d51; }
+[data-devices-root] label:has(input[type=checkbox]) { display:flex; align-items:flex-start; gap:.75rem; }
+[data-devices-root] button { padding:.7rem 1rem; margin:.25rem; border:1px solid #087dab; border-radius:.6rem; background:#087dab; color:white; font-weight:600; min-height:44px; }
+[data-devices-root] button.secondary { color:#087dab; background:white; }
+[data-devices-root] button:disabled { opacity:.55; }
+[data-devices-root] .surface { min-width:0; padding:1.25rem; }
+[data-devices-root] fieldset { border:1px solid #c8dbe3; border-radius:1rem; }
+[data-devices-root] legend { font-size:1.1rem; font-weight:700; float:none; width:auto; }
+[data-devices-root] #device-secret { overflow-wrap:anywhere; }
+[data-devices-root] small { font-weight:400; }

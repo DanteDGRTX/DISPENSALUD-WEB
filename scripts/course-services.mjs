@@ -4,8 +4,8 @@ import {createWriteStream,existsSync} from 'node:fs';
 import {mkdir} from 'node:fs/promises';
 import {dirname,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {randomBytes} from 'node:crypto';
 import {createServer} from 'node:net';
+import {courseEnvironment} from './course-environment.mjs';
 
 export const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 export const web=resolve(root,'web');
@@ -22,15 +22,8 @@ export async function stopOwned(child){
   else {child.kill('SIGTERM');await new Promise(done=>child.once('exit',done));}
 }
 export async function startServices({port=8005,management=8091,supervision=8092,emulator=true,output=resolve(web,'build/course-browser')}={}){
-  if(emulator&&process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8089')throw Error('Inicia Auth/Firestore Emulator con el proyecto demo antes de usar este modo.');
+  const env=courseEnvironment({emulator,management,supervision,output});
   await freePorts([port,management,supervision]);await mkdir(output,{recursive:true});
-  const env={...process.env,DISPENSALUD_SUPERVISION_TOKEN:randomBytes(48).toString('base64url'),
-    DISPENSALUD_SUPERVISION_URL:`http://127.0.0.1:${supervision}`,DISPENSALUD_SUPERVISION_PORT:String(supervision),
-    DISPENSALUD_SPRING_PORT:String(management),DISPENSALUD_SPRING_URL:`http://127.0.0.1:${management}`,
-    DISPENSALUD_FIREBASE_EMULATORS:emulator?'1':'0',FIREBASE_PROJECT_ID:emulator?'demo-dispensalud-web':'dispensalud-130f5',
-    DJANGO_DEBUG:'1',DJANGO_DATA_DIR:resolve(output,'data')};
-  if(emulator){env.SPRING_PROFILES_ACTIVE='course-emulator';env.FIREBASE_WEB_API_KEY='demo-key';}
-  else if(env.SPRING_PROFILES_ACTIVE==='course-emulator')delete env.SPRING_PROFILES_ACTIVE;
   const children=[],streams=[];
   const launch=(name,command,args,cwd=root)=>{
     const log=createWriteStream(resolve(output,name+'.log'),{flags:'a'});streams.push(log);
@@ -58,7 +51,7 @@ export async function startServices({port=8005,management=8091,supervision=8092,
     const python=resolve(web,process.platform==='win32'?'.venv/Scripts/python.exe':'.venv/bin/python');
     const migration=launch('migrate',python,['manage.py','migrate','--noinput'],web);
     const migrated=await new Promise((done,reject)=>{migration.once('exit',done);migration.once('error',reject);});
-    if(migrated!==0)throw Error('No se pudieron preparar las sesiones técnicas locales.');
+    if(migrated!==0)throw Error('No se pudieron preparar las migraciones de Django e inventario.');
     const django=launch('django',python,['manage.py','runserver',`127.0.0.1:${port}`,'--noreload'],web);
     await ready(django,`http://127.0.0.1:${port}/salud/`);
     return {base:`http://localhost:${port}`,management:`http://127.0.0.1:${management}`,stop,startSupervision,

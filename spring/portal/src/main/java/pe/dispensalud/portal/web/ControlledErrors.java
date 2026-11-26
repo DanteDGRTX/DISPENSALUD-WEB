@@ -7,10 +7,12 @@ import pe.dispensalud.core.CareFailure;
 
 @RestControllerAdvice
 public class ControlledErrors {
+    static int status(CareFailure failure) {
+        return switch(failure.kind()) { case CONFLICT -> 409; case NOT_FOUND -> 404; case FORBIDDEN -> 403; case LIMIT -> 422; default -> 503; };
+    }
     @ExceptionHandler(CareFailure.class)
     ResponseEntity<?> care(CareFailure failure) {
-        int status=switch(failure.kind()) { case CONFLICT -> 409; case NOT_FOUND -> 404; case FORBIDDEN -> 403; case LIMIT -> 422; default -> 503; };
-        return ResponseEntity.status(status).body(Map.of("error",failure.getMessage()));
+        return ResponseEntity.status(status(failure)).body(Map.of("error",failure.getMessage()));
     }
     @ExceptionHandler(IllegalArgumentException.class)
     ResponseEntity<?> invalid(IllegalArgumentException failure) {

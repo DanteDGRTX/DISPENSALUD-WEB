@@ -7,7 +7,7 @@ await build({entryPoints:['frontend/inventory/standalone.jsx'],bundle:true,forma
   outfile:'portal/static/portal/firebase/inventory-client.js',legalComments:'eof'});
 // Reuse the original web panel styles without letting their global rules alter
 // the original landing/header/account layout. No Android screen styles are used.
-const panelSources=['portal/static/portal/vendor/bootstrap.min.css','portal/static/portal/app.css','portal/static/portal/product/panel.css','frontend/inventory/inventory.css'];
+const panelSources=['portal/static/portal/vendor/bootstrap.min.css','portal/static/portal/app.css','portal/static/portal/product/panel.css','frontend/inventory/inventory.css','frontend/devices.css'];
 const root=postcss.parse((await Promise.all(panelSources.map(file=>readFile(file,'utf8')))).join('\n'));
 root.walkRules(rule=>{
   let parent=rule.parent;

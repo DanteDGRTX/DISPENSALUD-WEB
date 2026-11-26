@@ -140,7 +140,7 @@ test('web responsive navigation, alerts, profile resources and history filters r
   await screenshot('firebase-history-desktop');
   await route('/perfil/');await page.locator('input[name="profile"][value="Usuario"]').check();await page.getByRole('button',{name:'Guardar perfil',exact:true}).click();
   await expect(page.locator('.account-role')).toHaveText('Usuario');
-  await route('/equipo/');await expect(page.getByRole('heading',{name:'Sin dispositivo vinculado',exact:true})).toBeVisible();await screenshot('firebase-device-desktop');
+  await route('/equipo/');await expect(page.getByRole('heading',{name:'Mi pastillero',exact:true})).toBeVisible();await screenshot('firebase-device-desktop');
 });
 
 test('logout, password recovery and a second UID do not recover the previous account data',{timeout:60000},async()=>{

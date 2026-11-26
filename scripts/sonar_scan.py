@@ -18,7 +18,7 @@ def main():
             raise RuntimeError(f"Run scripts/ci.py test first. Missing real report: {name}")
     scanner = os.environ.get("SONAR_SCANNER") or shutil.which("sonar-scanner")
     if not scanner:
-        raise RuntimeError("Install SonarScanner CLI or set SONAR_SCANNER. See docs/GUIA_LAB14_SONARQUBE_EC2.md.")
+        raise RuntimeError("Install SonarScanner CLI or set SONAR_SCANNER to its executable path.")
     return subprocess.run([scanner, "-Dsonar.qualitygate.wait=true"], cwd=ROOT).returncode
 
 

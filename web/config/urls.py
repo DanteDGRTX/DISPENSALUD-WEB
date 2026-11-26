@@ -5,9 +5,19 @@ from portal import views, firebase_views as firebase
 from portal.private_photos import views as photos
 from portal import spring_proxy
 from portal.prescription_ai import views as prescription_ai
+from portal.devices import views as devices
 
 
 urlpatterns = [
+    path("api/devices/v1/", devices.index),
+    path("api/devices/v1/accept/", devices.accept),
+    path("api/devices/v1/<str:device_id>/", devices.detail),
+    path("api/devices/v1/<str:device_id>/plan/", devices.plan),
+    path("api/devices/v1/<str:device_id>/events/", devices.events),
+    path("api/devices/v1/<str:device_id>/credential/", devices.rotate),
+    path("api/devices/v1/<str:device_id>/invitations/", devices.invitation),
+    path("api/devices/v1/<str:device_id>/remove-member/", devices.remove_member),
+    path("api/devices/v1/<str:device_id>/schedule/", devices.schedule),
     path("administracion/", admin.site.urls),
     path("api/inventory/v1/", include("inventory.urls")),
     path("api/ai/v1/prescriptions/extract/", prescription_ai.extract),

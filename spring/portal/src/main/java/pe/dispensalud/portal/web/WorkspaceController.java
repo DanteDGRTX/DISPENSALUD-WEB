@@ -39,7 +39,7 @@ public class WorkspaceController {
             patients.save(jwt.getSubject(),form.id(),form.patient(),form.version());
             return view(jwt,model,PatientForm.empty(),"Paciente guardado y confirmado por Firebase.",null);
         } catch (CareFailure failure) {
-            response.setStatus(failure.kind()==CareFailure.Kind.CONFLICT ? 409 : 503);
+            response.setStatus(ControlledErrors.status(failure));
             model.addAttribute("error",failure.getMessage());
             return view(jwt,model,form,"",null);
         }
@@ -49,7 +49,7 @@ public class WorkspaceController {
             @RequestParam String mutationId, Model model, HttpServletResponse response) {
         String notice="";
         try { patients.remove(jwt.getSubject(),id,new Version(revision,mutationId)); notice="Paciente dado de baja. La sincronización conserva su referencia."; }
-        catch (CareFailure failure) { response.setStatus(409); model.addAttribute("error",failure.getMessage()); }
+        catch (CareFailure failure) { response.setStatus(ControlledErrors.status(failure)); model.addAttribute("error",failure.getMessage()); }
         return view(jwt,model,PatientForm.empty(),notice,null);
     }
     @PostMapping("/supervision")

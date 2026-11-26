@@ -13,3 +13,4 @@ cffi==2.1.1
 pycparser==3.12
 djangorestframework==3.18.3
 django-cors-headers==4.9.0
+firebase-admin==7.8.0

@@ -121,8 +121,35 @@ test('MVC patients, shared contract, private photos and independent reactive-age
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await page.setViewportSize({width:390,height:844});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await page.screenshot({path:resolve(output,'pacientes-java-movil.png'),fullPage:true});
+    // Continue in the very same browser session through React/DRF/ORM and the
+    // device API. This catches a demo that starts only one of the product stacks.
+    await page.getByText('Secciones de mi cuenta',{exact:true}).click();
+    await page.getByRole('link',{name:'Inventario',exact:true}).click();
+    const inventory=page.locator('.inventory-module');
+    await inventory.getByRole('button',{name:'+ Nuevo producto',exact:true}).click();
+    await inventory.getByLabel('Nombre del producto',{exact:true}).fill('FICTICIO · Integración de cursos');
+    await inventory.getByRole('button',{name:'Guardar y confirmar',exact:true}).click();
+    await expect(inventory.locator('.inventory-editor')).toHaveCount(0);
+    await page.reload();await expect(page.locator('.inventory-module')).toContainText('FICTICIO · Integración de cursos');
+    const inventoryResponse=await fetch(base+'/api/inventory/v1/items/',{headers:{Authorization:'Bearer '+a.token}});
+    assert.equal(inventoryResponse.status,200);const items=await inventoryResponse.json();
+    assert.equal(items.results.filter(item=>item.name==='FICTICIO · Integración de cursos').length,1);
+    const foreignInventory=await fetch(base+'/api/inventory/v1/items/',{headers:{Authorization:'Bearer '+b.token}});
+    assert.equal((await foreignInventory.json()).count,0);
+    await page.getByText('Secciones de mi cuenta',{exact:true}).click();
+    await page.getByRole('link',{name:'Mi pastillero',exact:true}).click();
+    await page.getByLabel('Nombre del equipo',{exact:true}).fill('FICTICIO · Equipo integrado');
+    const deviceCreation=page.waitForResponse(r=>r.url()===base+'/api/devices/v1/'&&r.request().method()==='POST');
+    await page.getByRole('button',{name:'Vincular nuevo equipo',exact:true}).click();
+    const deviceResponse=await deviceCreation;
+    assert.equal(deviceResponse.status(),200);const device=await deviceResponse.json();
+    await expect(page.locator('#device-slots fieldset')).toHaveCount(4);
+    const plan=await fetch(base+`/api/devices/v1/${device.id}/plan/`,{headers:{Authorization:'Bearer '+device.secret}});
+    assert.equal(plan.status,200);assert.equal((await plan.json()).stocks.length,4);
+    const foreignDevice=await fetch(base+`/api/devices/v1/${device.id}/`,{headers:{Authorization:'Bearer '+b.token}});
+    assert.equal(foreignDevice.status,403);
     assert.deepEqual(errors,[]);
-    const result={realBrowser:true,realJavaServices:true,onlyFirebaseEmulators:true,mvcCreateEditValidate:true,createReplayIdempotent:true,staleEditPreservesDraft:true,offlineRetryPreservesDraft:true,photosStillPrivate:true,foreignAccountRejected:true,sharedAndroidContractDecoded:true,agentsTraceVisible:true,supervisionFailureIsolated:true,historyPreventsDeletion:true,tombstoneDeletion:true,desktopMobileNoOverflow:true,awsOrProductionFirebaseTouched:false};
+    const result={realBrowser:true,realJavaServices:true,onlyFirebaseEmulators:true,mvcCreateEditValidate:true,createReplayIdempotent:true,staleEditPreservesDraft:true,offlineRetryPreservesDraft:true,photosStillPrivate:true,foreignAccountRejected:true,sharedAndroidContractDecoded:true,agentsTraceVisible:true,supervisionFailureIsolated:true,historyPreventsDeletion:true,tombstoneDeletion:true,desktopMobileNoOverflow:true,reactOrmAndSpringSameSession:true,deviceApiFromCourseRuntime:true,awsOrProductionFirebaseTouched:false};
     await writeFile(resolve(output,'results.json'),JSON.stringify(result,null,2));console.log(JSON.stringify(result));
   }finally{await browser?.close();await services?.stop();for(const app of apps)await deleteApp(app);}
 });

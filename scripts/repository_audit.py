@@ -12,7 +12,7 @@ SECRET_PATTERNS = {
     "aws-access-key": re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b"),
     "sonar-token": re.compile(r"\bsq[apu]_[a-f0-9]{40}\b"),
 }
-TEXT_SUFFIXES = {".py", ".java", ".js", ".jsx", ".mjs", ".json", ".xml", ".properties", ".yml", ".yaml", ".md", ".toml"}
+TEXT_SUFFIXES = {".py", ".java", ".js", ".jsx", ".mjs", ".json", ".xml", ".properties", ".yml", ".yaml", ".md", ".toml", ".ino", ".h", ".ps1", ".txt"}
 
 
 def audit():

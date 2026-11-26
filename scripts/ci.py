@@ -127,7 +127,7 @@ def package_files(root=ROOT):
                 continue
             if path.suffix.lower() in {".py", ".html", ".js", ".css", ".png", ".jpg", ".webp", ".svg", ".woff2", ".txt"}:
                 yield path
-    for name in ["web/manage.py", "web/requirements.txt", "README.md", "DEPLOY.md", "docs/IA_RECETAS_BACKEND.md", ".env.example"]:
+    for name in ["web/manage.py", "web/requirements.txt", ".env.example"]:
         path = root / name
         if path.is_file():
             yield path

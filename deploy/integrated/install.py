@@ -257,7 +257,7 @@ def smoke(port):
     for path, expected in [("/salud/", 200), ("/ingresar/", 200), ("/inventario/", 200),
                            ("/administracion/login/", 200), ("/api/ai/v1/prescriptions/extract/", 405),
                            ("/api/photos/v1/", 401), ("/api/spring/workspace", 401),
-                           ("/api/inventory/v1/items/", 401),
+                           ("/api/inventory/v1/items/", 401), ("/api/devices/v1/", 401),
                            ("/static/portal/firebase/app.js", 200)]:
         status, _ = http_status(port, path)
         require(status == expected, f"Validacion HTTP no satisfactoria: {path}, estado {status}.")
@@ -469,6 +469,24 @@ class Installer:
         write_env(path, values)
         print("IA configurada en el entorno pendiente root-only. Clave no mostrada. No se hizo inferencia.")
 
+    def configure_devices(self, credentials):
+        require(self.state.get("phase") == "prepared", "Preparar la nueva release antes de configurar el pastillero.")
+        require(credentials is not None and credentials.is_file() and not credentials.is_symlink(), "Indicar un archivo privado regular con --credentials.")
+        require(credentials.resolve().parent == CFG.resolve(), "La identidad debe estar en /etc/dispensalud-web, fuera del sitio publico.")
+        if os.name != "nt":
+            require(credentials.stat().st_mode & 0o007 == 0, "La identidad no puede ser legible por otros usuarios.")
+        identity = json.loads(credentials.read_text(encoding="utf-8-sig"))
+        require(identity.get("type") == "service_account" and identity.get("project_id") == "dispensalud-130f5",
+                "Se requiere una identidad de servicio del proyecto Firebase vigente.")
+        path = Path(self.state["pending"]) / "web.env"
+        values = read_env(path)
+        values.update(DISPENSALUD_DEVICES_ENABLED="1", GOOGLE_APPLICATION_CREDENTIALS=credentials.resolve().as_posix())
+        release = Path(self.state["release"])
+        self.owned_run("Comprobar lectura privada de Firestore", [release / ".venv/bin/python",
+            release / "web/manage.py", "check_devices"], values)
+        write_env(path, values)
+        print("PASTILLERO CONFIGURADO: lectura Firestore comprobada; entorno pendiente guardado. Falta activar y probar escritura/ESP32.")
+
     def switch(self, target):
         require(target.is_dir() and target.is_relative_to(BASE / "releases"), "Destino current no permitido.")
         self.current()
@@ -658,13 +676,14 @@ def deploy_lock():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["preparar", "configurar-ia", "activar", "estado", "revertir", "crear-admin", "diagnostico", "publicar-apk"])
+    parser.add_argument("action", choices=["preparar", "configurar-ia", "configurar-equipo", "activar", "estado", "revertir", "crear-admin", "diagnostico", "publicar-apk"])
     parser.add_argument("--archive", type=Path, default=Path("/home/ubuntu/dispensalud-local.tar.gz"))
     parser.add_argument("--sha256")
     parser.add_argument("--deployment", help="SHA-256 del paquete: conserva un registro independiente por actualizacion.")
     parser.add_argument("--stdin", action="store_true")
     parser.add_argument("--apk", type=Path)
     parser.add_argument("--apk-sha256")
+    parser.add_argument("--credentials", type=Path)
     args = parser.parse_args()
     try:
         with deploy_lock():
@@ -673,6 +692,8 @@ def main():
                 installer.prepare(args.archive.absolute(), args.sha256)
             elif args.action == "configurar-ia":
                 installer.configure_ai(args.stdin)
+            elif args.action == "configurar-equipo":
+                installer.configure_devices(args.credentials)
             elif args.action == "publicar-apk":
                 require(args.apk is not None, "Indicar --apk.")
                 installer.publish_apk(args.apk, args.apk_sha256)

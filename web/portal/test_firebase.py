@@ -37,7 +37,8 @@ class FirebaseShellTests(SimpleTestCase):
 
     def test_landing_uses_copied_assets_and_current_scope(self):
         response=self.client.get('/')
-        self.assertContains(response, 'product/images/pillbox-transparent.png')
+        self.assertContains(response, 'product/images/four-slots.svg')
+        self.assertContains(response, 'Sin telemetría de batería')
         self.assertContains(response, 'Firebase')
         self.assertNotContains(response, 'se ejecuta en Render')
 
