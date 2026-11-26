@@ -136,3 +136,21 @@ Los resultados remotos por SHA están en `build/audit-courses/sonar-result.json`
 `sonar-metrics.json` y `sonar-review.json` (ignorados); las fuentes archivadas
 tienen SHA-256 `5805e2528bd07d2bd63e935e4a83898bdfdc9e0cc5d0e5f160c280f47d827588`.
 Esto acredita SonarScanner real, **no Jenkins**.
+
+## Actualización de integración Android del 26/11/2026
+
+Se añadió `/api/ai/v1/care-summary/` para el panel Android, con identidad Firebase,
+propiedad del paciente y contadores mínimos sin identificadores enviados al
+proveedor. Los contratos y formatos previos se conservan. La suite completa
+posterior terminó con **268 aprobadas, sin fallos ni omisiones**: Django 116,
+JavaScript 28, Spring 23, scripts 23, despliegue 57 e integración 21.
+
+El commit de código `b557731` se preparó y activó con respaldo como release
+`cps-ai-134f7b5d0fe6`. Se comprobaron salud HTTPS 200 y rechazo 401 de las API
+privadas, así como una inferencia real con contadores sintéticos desde AWS.
+La app ejecutó además dos inferencias reales con Room, Django y Firebase
+emulados localmente. No se probó una nueva sesión productiva autenticada ni el
+circuito físico; no se publicaron reglas Firebase. Jenkins sigue aplazado.
+El análisis Sonar anterior corresponde al SHA indicado arriba y no se atribuye
+a este nuevo endpoint. Esta nota actualiza el estado operativo, sin cambiar
+la acreditación histórica ni inventar una nota de los cursos.

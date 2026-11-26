@@ -127,7 +127,10 @@ Con la preparación revisada, `Aws-Manual.ps1 -Paso Activar` aplica la actualiza
 con respaldo; `-Paso Revertir` recupera la release y su estado previo. Conserve
 los registros por SHA y no restaure datos reales manualmente sobre otra release.
 
-La auditoría actual no ejecuta migraciones destructivas ni actualiza producción.
+La revisión de Android del 26/11/2026 activó la release `cps-ai-134f7b5d0fe6`
+con respaldo y comprobación HTTPS. Añade el resumen IA sin cambios destructivos
+de datos. La clave del proveedor y la identidad privada Firestore permanecen
+en la configuración del servidor. El contrato está en `docs/CONTRATOS_API.md`.
 El ESP32 debe configurarse y verificarse con Luis: Wi-Fi, ID/clave, pines,
 polaridad, sensores, botones, LEDs, buzzer y LCD. Compilar no acredita el circuito.
 
