@@ -109,7 +109,9 @@ test('MVC patients, shared contract, private photos and independent reactive-age
     const removal=await request('patients/delete','POST',{id:before.id,revision:String(before.revision),mutationId:before.mutationId});
     assert.equal(removal.status,409);assert(!(await a.repo.load()).patients[0].deleted);
     // A second patient with no history exercises the real browser tombstone flow.
-    await page.goto(base+'/pacientes/');await expect(card()).toBeVisible();await page.locator('[data-spring-create]>summary').click();
+    await page.goto(base+'/pacientes/');await expect(card()).toBeVisible();
+    if(!await create().isVisible())await page.locator('[data-spring-create]>summary').click();
+    await expect(create()).toBeVisible();
     await create().getByLabel('Nombre completo',{exact:true}).fill('FICTICIO · Baja');await create().getByLabel('Edad',{exact:true}).fill('45');
     await create().getByLabel('Contacto de emergencia',{exact:true}).fill('Contacto ficticio');await create().getByRole('button',{name:'Guardar paciente',exact:true}).click();
     await expect(page.locator('[data-spring-patient]')).toHaveCount(2);
