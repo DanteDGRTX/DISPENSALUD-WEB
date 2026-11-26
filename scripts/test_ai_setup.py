@@ -55,6 +55,16 @@ class PrivateConfigurationTests(unittest.TestCase):
 
 
 class LiveCheckGuardTests(unittest.TestCase):
+    def test_fictional_image_uses_the_pinned_pillow_api_without_network(self):
+        from PIL import Image
+        with patch("urllib.request.urlopen", side_effect=AssertionError("No network in a fixture")) as network:
+            payload = live.fictional_image()
+        with Image.open(BytesIO(payload)) as image:
+            self.assertEqual(image.format, "JPEG")
+            self.assertEqual(image.size, (1100, 650))
+            image.verify()
+        network.assert_not_called()
+
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)

@@ -1,12 +1,15 @@
 // Public pages only: real browser captures; no accounts or production writes.
 import assert from 'node:assert/strict';
+import {test} from 'node:test';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {chromium,expect} from '@playwright/test';
+import {browserOptions} from '../../scripts/test-platform.mjs';
 
+test('public responsive layout and image evidence',{timeout:180000},async()=>{
 const base=process.env.DISPENSALUD_PREVIEW_URL??'http://localhost:8000';
-const output=resolve('../previews/visual-final');
-const browser=await chromium.launch({headless:true,executablePath:process.env.DISPENSALUD_BROWSER??'C:/Program Files/BraveSoftware/Brave-Browser/Application/brave.exe'});
+const output=resolve(process.env.DISPENSALUD_CAPTURE_DIR??'../previews/visual-final');
+const browser=await chromium.launch(browserOptions());
 const report=[];
 await mkdir(output,{recursive:true});
 try{
@@ -77,3 +80,4 @@ try{
   await writeFile(resolve(output,'validation.json'),JSON.stringify(report,null,2));
   console.log('Public visual checks passed at 1440, 390, 320 and 768 px; real login, benefits and full-page captures saved to '+output);
 }finally{await browser.close();}
+});
