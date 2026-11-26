@@ -1,6 +1,7 @@
 // Explicit final verification: real browser + Android UI + Room + JVM + Django,
 // two isolated Firebase emulator users, optional real provider. No physical ESP32.
 import assert from 'node:assert/strict';
+import {test} from 'node:test';
 import {spawn,spawnSync} from 'node:child_process';
 import {createWriteStream,existsSync,readFileSync} from 'node:fs';
 import {mkdir,writeFile} from 'node:fs/promises';
@@ -14,6 +15,7 @@ import {limaDay,dateInput} from '../frontend/contract.js';
 import {startServices,stopOwned,freePorts,root,web} from '../../scripts/course-services.mjs';
 import {browserOptions} from '../../scripts/test-platform.mjs';
 
+test('joint web and Android acceptance with real services and provider', {timeout:600000}, async()=>{
 const args=process.argv.slice(2),value=name=>args[args.indexOf(name)+1];
 assert(args.includes('--android-root')&&args.includes('--serial')&&args.includes('--live-ai'),
   'Use --android-root PATH --serial emulator-N --live-ai; this acceptance run never substitutes a model.');
@@ -206,7 +208,9 @@ try{
   if(page)await page.screenshot({path:resolve(output,'failure.png'),fullPage:true}).catch(()=>{});
   await writeFile(resolve(output,'failure.json'),JSON.stringify({passed:false,checks,error:String(error),initial},null,2));throw error;
 }finally{
-  await browser?.close();await services?.stop();for(const child of [...children].reverse())await stopOwned(child);
-  for(const stream of streams)stream.end();for(const app of apps)await deleteApp(app);
+  await browser?.close();for(const app of apps)await deleteApp(app);
+  await services?.stop();for(const child of [...children].reverse())await stopOwned(child);
+  for(const stream of streams)stream.end();
   for(const port of [8005,8089,9098])spawnSync(adb,['-s',serial,'reverse','--remove','tcp:'+port],{windowsHide:true,stdio:'ignore'});
 }
+});
