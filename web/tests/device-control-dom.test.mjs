@@ -42,6 +42,7 @@ test('requested light remains pending until a reported GPIO update arrives',asyn
     assert.equal(posts[0].action,'SET_LED');assert.equal(posts[0].parameters.on,true);
     state.reported.leds[0]=true;state.commands[0].status='executed';state.commands[0].resultCode='OK';
     await click('refresh');assert.match(root.querySelector('[data-control-slot="1"]').textContent,/equipo informa encendida/);
+    assert.match(root.querySelector('[role=status]').textContent,/equipo confirmó la orden/);
   });
 });
 test('unknown POST outcome retries the exact command ID and body',async()=>{

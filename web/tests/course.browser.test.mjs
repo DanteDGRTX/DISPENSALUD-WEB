@@ -41,7 +41,8 @@ test('MVC patients, shared contract, private photos and independent reactive-age
     const errors=[];page.on('pageerror',error=>errors.push(error.message));
     await page.goto(base+'/ingresar/');await page.getByLabel('Correo electrónico',{exact:true}).fill(a.email);
     await page.getByLabel('Contraseña',{exact:true}).fill(password);await page.getByRole('button',{name:'Entrar a mi espacio →',exact:true}).click();
-    await expect(page.locator('.page-heading h1')).toHaveText('Cuidar empieza aquí.');
+    // The first Auth/Firestore connection is cold on the bounded EC2 CI agent.
+    await expect(page.locator('.page-heading h1')).toHaveText('Cuidar empieza aquí.',{timeout:20000});
     await page.goto(base+'/pacientes/');await expect(page.locator('[data-spring-root] h1')).toHaveText('Pacientes');
     assert.equal(await page.locator('[data-nav="spring"]').count(),0,'There must be only one Patients screen');
     const create=()=>page.locator('[data-spring-create] form');

@@ -103,6 +103,7 @@ test('hardware control: real API persistence, concurrent commands, permissions, 
     report.state={leds,sensors,buttons,reminderActive,ledOrigins,testModeUntil,telemetryError};
     await page.getByRole('button',{name:'Actualizar estado',exact:true}).click();await expect(page.locator('[data-control-slot="2"]')).toContainText('equipo informa encendida');
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await expect(page.getByRole('button',{name:'Actualizar estado',exact:true})).toBeEnabled();
     await page.screenshot({path:resolve(output,'control-mobile.png'),fullPage:true});
     checks.push('Four LEDs, real browser pending versus reported state, concurrent owner/caregiver commands, idempotency, ordered delivery and lost ACK replay');
     const stockBefore=(await json(await request(a.token,path))).slots.map(s=>s.stock);

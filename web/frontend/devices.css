@@ -15,8 +15,8 @@
 [data-devices-root] .control-output { font-size:1.2rem; }
 [data-devices-root] .control-slot p { margin-block:.5rem; }
 [data-devices-root] .control-connection { font-size:1.25rem; font-weight:700; }
-[data-devices-root] .online { color:#17643d; }
-[data-devices-root] .stale { color:#815116; }
+[data-devices-root] .online { color:#17643d; background:#e9fff2; padding:.65rem; border-radius:.6rem; }
+[data-devices-root] .stale { color:#815116; background:#fff6e6; padding:.65rem; border-radius:.6rem; }
 [data-devices-root] .control-tests summary { font-size:1.15rem; font-weight:700; cursor:pointer; padding:.5rem; }
 [data-devices-root] .control-event { padding-block:.75rem; border-bottom:1px solid #d3e3e9; }
 [data-devices-root] .device-control-link { display:inline-block; padding:1rem; font-size:1.15rem; font-weight:700; }

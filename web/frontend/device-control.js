@@ -6,7 +6,7 @@ const actions={SET_LED:'Cambiar luz',GET_STATUS:'Consultar estado',LED_TEST:'Pru
 const hardware={BUTTON_PRESSED:'Botón pulsado',SENSOR_CHANGED:'Sensor de acceso',LED_CHANGED:'Cambio de luz informado',MODE_CHANGED:'Modo de prueba',HARDWARE_ERROR:'Error de hardware'};
 
 export function mountDeviceControl(root,user){
-  let alive=true,busy=false,selected='',data=null,notice='',failure='',draft=null,ticket=0;
+  let alive=true,busy=false,selected='',data=null,notice='',failure='',draft=null,ticket=0,localCommandId='';
   const requests=new Set();
   root.dataset.uid=user.uid;
   root.innerHTML='<h1>Control del dispensador</h1><p><a href="/equipo/">← Volver a Mi pastillero</a></p><div data-control-list></div><p role="status">Buscando tus equipos…</p><div data-control-panel></div>';
@@ -75,10 +75,14 @@ export function mountDeviceControl(root,user){
     if(!selected)return;
     const generation=++ticket,next=await api(selected+'/control/');
     if(generation!==ticket||!alive)return;
-    data=next;failure='';draw();
+    data=next;failure='';
+    const local=next.commands.find(c=>c.id===localCommandId);
+    if(local?.status==='executed')notice='El equipo confirmó la orden. Consulta el estado informado de la luz.';
+    else if(local&&['error','expired','superseded'].includes(local.status))notice=results[local.resultCode]||statuses[local.status];
+    draw();
   }
   async function send(body){
-    draft=body;await api(selected+'/commands/','POST',body);draft=null;
+    draft=body;localCommandId=body.requestId;await api(selected+'/commands/','POST',body);draft=null;
     notice='Solicitud guardada. Esperando que el equipo informe el resultado.';
     await refresh();
   }
@@ -88,7 +92,7 @@ export function mountDeviceControl(root,user){
     if(!action&&!id)return;
     busy=true;failure='';draw();
     try{
-      if(id){selected=id;data=null;draft=null;notice='';await refresh();}
+      if(id){selected=id;data=null;draft=null;notice='';localCommandId='';await refresh();}
       else if(action==='refresh')await refresh();
       else if(action==='retry'&&draft)await send(draft);
       else{

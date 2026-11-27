@@ -36,6 +36,12 @@ int main() {
   assert(policy.check(command,reminders,4004,12000)==RESULT_OK);
   policy.apply(command,4004,12000);assert(policy.output(1,4005));assert(!policy.output(1,4054));
   policy.reset();assert(!policy.output(1,4005));assert(!policy.testing(4005));
+  RemoteControl timedMode;
+  RemoteCommand mode={1,100000,60000,TEST_MODE_COMMAND,0,false,true};
+  timedMode.apply(mode,1000,20000);assert(timedMode.testing(60999));assert(!timedMode.testing(61000));
+  timedMode.reconcile(reminders,61000);assert(!timedMode.output(0,61000));
+  mode.sequence=2;timedMode.apply(mode,62000,30000);assert(timedMode.testing(62001));
+  mode.sequence=3;mode.enabled=false;timedMode.apply(mode,62002,30002);assert(!timedMode.testing(62003));
   RemoteControl reboot;reboot.floor(4);command.sequence=4;
   assert(reboot.check(command,reminders,0,12000)==RESULT_STALE);
   command.sequence=5;command.expiresAt=100000;command.duration=5000;command.action=LED_TEST_COMMAND;
