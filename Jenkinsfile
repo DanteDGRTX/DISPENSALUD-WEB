@@ -37,7 +37,15 @@ pipeline {
         stage('Static checks') { steps { sh 'web/.venv/bin/python scripts/ci.py check' } }
         stage('Build') { steps { sh 'web/.venv/bin/python scripts/ci.py build' } }
         stage('Test and coverage') { steps { sh 'web/.venv/bin/python scripts/ci.py test' } }
-        stage('Integration regressions') { steps { sh 'web/.venv/bin/python scripts/ci.py integration' } }
+        stage('Integration regressions') {
+            steps {
+                sh '''
+                    web/.venv/bin/python -m coverage run --parallel-mode scripts/ci.py integration
+                    web/.venv/bin/python -m coverage combine --append
+                    web/.venv/bin/python -m coverage xml
+                '''
+            }
+        }
         stage('SonarQube Quality Gate') {
             when { expression { params.RUN_SONAR } }
             steps {

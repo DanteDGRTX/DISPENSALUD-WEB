@@ -111,7 +111,16 @@ def test():
 
 
 def integration():
-    run("integration-tests", [npm(), "run", "test:ci:integration"], WEB)
+    env = environment()
+    env["NODE_V8_COVERAGE"] = str(OUTPUT / "coverage/js/tmp")
+    run("integration-tests", [npm(), "run", "test:ci:integration"], WEB, env)
+    run("javascript-integration-coverage", [npm(), "exec", "--", "c8", "report", "--all", "--allow-external",
+        "--src", "frontend", "--src", "../scripts", "--extension", ".js", "--extension", ".jsx", "--extension", ".mjs",
+        "--reporter=lcov", "--reporter=json-summary", "--reports-dir=../build/ci/coverage/js"], WEB)
+    # Integration collects actual V8 coverage from Node Firestore clients into
+    # c8's existing unit coverage directory. Normalize its freshly merged paths.
+    lcov = OUTPUT / "coverage/js/lcov.info"
+    lcov.write_text(lcov.read_text(encoding="utf-8").replace("SF:frontend/", "SF:web/frontend/").replace("SF:../scripts/", "SF:scripts/"), encoding="utf-8")
 
 
 def package_files(root=ROOT):

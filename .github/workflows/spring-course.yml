@@ -45,7 +45,10 @@ jobs:
       - name: Tests and coverage
         run: python scripts/ci.py test
       - name: Browser, database and service regressions
-        run: python scripts/ci.py integration
+        run: |
+          web/.venv/bin/python -m coverage run --parallel-mode scripts/ci.py integration
+          web/.venv/bin/python -m coverage combine --append
+          web/.venv/bin/python -m coverage xml
       - name: Package for later review
         run: python scripts/ci.py package
       - name: Upload reports and package

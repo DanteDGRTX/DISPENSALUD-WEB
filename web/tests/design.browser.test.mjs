@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
+import {homedir} from 'node:os';
 import {chromium,expect} from '@playwright/test';
 import {initializeApp,deleteApp} from 'firebase/app';
 import {getAuth,connectAuthEmulator,applyActionCode,signInWithEmailAndPassword,createUserWithEmailAndPassword,sendEmailVerification,reload} from 'firebase/auth';
@@ -14,7 +15,7 @@ import {stopOwned} from '../../scripts/course-services.mjs';
 
 const base='http://localhost:8002',projectId='demo-dispensalud-web';
 const email=`ficticio-diseno-${crypto.randomUUID()}@example.test`,password='Emulador-diseno-2026';
-const output=resolve('../previews/design-correction');
+const output=resolve(homedir(),'.codex/artifacts/dispensalud-design-correction');
 let server,browser,context,page,nodeApp,auth,repo,patient,treatment,logs='';
 async function ready(){await expect(page.locator('#app')).toHaveAttribute('aria-busy','false');}
 async function route(path){await page.goto(base+path);await ready();}

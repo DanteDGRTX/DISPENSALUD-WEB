@@ -30,7 +30,8 @@ if(production){
   assert(args.includes('--ssh-key'),'Production recovery verification requires the existing server SSH identity path.');
 }
 assert(/^emulator-\d+$/.test(serial),'An explicit isolated Android emulator is required.');
-const output=resolve(root,production?'build/production-verification':'build/joint-verification',new Date().toISOString().replaceAll(/[:.]/g,'-'));
+const stamp=new Date().toISOString().replaceAll(/[:.]/g,'-');
+const output=resolve(process.env.USERPROFILE??process.env.HOME,'.codex/artifacts',production?'dispensalud-production-20261126':'dispensalud-joint-20261126',stamp);
 await mkdir(output,{recursive:true});
 const sdk=process.env.ANDROID_SDK_ROOT??resolve(process.env.LOCALAPPDATA,'Android/Sdk');
 const adb=resolve(sdk,'platform-tools',process.platform==='win32'?'adb.exe':'adb');
