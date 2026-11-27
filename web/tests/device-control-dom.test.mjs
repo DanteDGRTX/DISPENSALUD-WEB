@@ -9,13 +9,14 @@ const sample=()=>({schema:2,serverNow:Date.now(),deviceId:id,name:'Pastillero fi
   capabilities:['SET_LED','GET_STATUS','LED_TEST','TEST_MODE'],connection:{status:'online',lastCommunicationAt:Date.now()},
   reported:{leds:[false,false,false,false],sensors:[null,false,true,false],buttons:[false,false,false,false],reminderActive:[false,false,false,false],receivedAt:Date.now()},
   desired:{},commands:[],hardwareEvents:[]});
-async function fixture(run,{role='owner',legacy=false,failPost=false}={}){
+async function fixture(run,{role='owner',legacy=false,failPost=false,failList=false}={}){
   const window=new Window({url:'https://www.dispensalud.site/equipo/control/'});
   const saved={window:globalThis.window,document:globalThis.document,fetch:globalThis.fetch};
   Object.assign(globalThis,{window,document:window.document});
-  const state=sample(),posts=[];let failing=failPost;
+  const state=sample(),posts=[];let failing=failPost,unavailable=failList;
   state.role=role;if(legacy){state.protocol=null;state.capabilities=[];state.reported=null;state.connection.status='unknown';}
   globalThis.fetch=async(url,options)=>{
+    if(unavailable&&url.endsWith('/api/devices/v1/')){unavailable=false;throw Error('Servicio de equipos no disponible.');}
     if(options.method==='POST'){
       const body=JSON.parse(options.body);posts.push(body);
       if(failing){failing=false;throw Error('Fallo controlado de red');}
@@ -51,6 +52,14 @@ test('unknown POST outcome retries the exact command ID and body',async()=>{
     await click('retry');assert.equal(posts.length,2);assert.deepEqual(posts[0],posts[1]);
     assert.equal(root.querySelector('[data-control-action="retry"]'),null);
   },{failPost:true});
+});
+test('initial service failure stays visible and the user can reload the equipment list',async()=>{
+  await fixture(async({root,click})=>{
+    assert.match(root.querySelector('[role=status]').textContent,/Servicio de equipos no disponible/);
+    assert.equal(root.querySelectorAll('[data-control-slot]').length,0);
+    await click('reload-list');assert.equal(root.querySelectorAll('[data-control-slot]').length,4);
+    assert.equal(root.querySelector('[role=status]').textContent,'');
+  },{failList:true});
 });
 test('viewer and legacy firmware expose honest status without active controls',async()=>{
   await fixture(async({root})=>{assert.ok(root.querySelector('[data-control-action="on"]').disabled);assert.match(root.textContent,/permiso es de consulta/);},{role:'viewer'});

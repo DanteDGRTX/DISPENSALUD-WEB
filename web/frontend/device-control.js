@@ -9,7 +9,7 @@ export function mountDeviceControl(root,user){
   let alive=true,busy=false,selected='',data=null,notice='',failure='',draft=null,ticket=0,localCommandId='';
   const requests=new Set();
   root.dataset.uid=user.uid;
-  root.innerHTML='<h1>Control del dispensador</h1><p><a href="/equipo/">← Volver a Mi pastillero</a></p><div data-control-list></div><p role="status">Buscando tus equipos…</p><div data-control-panel></div>';
+  root.innerHTML='<h1>Control del dispensador</h1><p><a href="/equipo/">← Volver a Mi pastillero</a></p><button type="button" class="secondary" data-control-action="reload-list">Volver a consultar equipos</button><div data-control-list></div><p role="status">Buscando tus equipos…</p><div data-control-panel></div>';
   const message=root.querySelector('[role=status]'),panel=root.querySelector('[data-control-panel]');
   async function api(path,method='GET',body){
     if(!alive||!root.isConnected)throw Error('La sesión cambió.');
@@ -92,7 +92,8 @@ export function mountDeviceControl(root,user){
     if(!action&&!id)return;
     busy=true;failure='';draw();
     try{
-      if(id){selected=id;data=null;draft=null;notice='';localCommandId='';await refresh();}
+      if(action==='reload-list'){selected='';data=null;draft=null;notice='';localCommandId='';panel.replaceChildren();await start();}
+      else if(id){selected=id;data=null;draft=null;notice='';localCommandId='';await refresh();}
       else if(action==='refresh')await refresh();
       else if(action==='retry'&&draft)await send(draft);
       else{
@@ -115,7 +116,7 @@ export function mountDeviceControl(root,user){
     }catch(error){failure=error.message;draw();}
   }
   const timer=setInterval(async()=>{if(!alive||busy||document.hidden||!selected)return;busy=true;try{await refresh();}catch(error){failure='No pudimos actualizar. '+error.message;}finally{busy=false;draw();}},5000);
-  start();
+  start().catch(()=>{if(alive)message.textContent='No pudimos iniciar el control. Vuelve a consultar tus equipos.';});
   return {element:root,canLeave:()=>!busy,close(){alive=false;ticket++;clearInterval(timer);for(const controller of requests)controller.abort();root.onclick=null;root.replaceChildren();}};
 }
 
@@ -135,6 +136,7 @@ export function mountDeviceSummary(root,user){
     }catch{if(alive&&root.isConnected)root.textContent='No pudimos consultar tu pastillero. Revisa tu conexión y vuelve a intentarlo.';}
     finally{pending=false;}
   }
-  const timer=setInterval(refresh,30000);refresh();
+  const timer=setInterval(refresh,30000);
+  refresh().catch(()=>{if(alive&&root.isConnected)root.textContent='No pudimos consultar tu pastillero. Vuelve a intentarlo.';});
   return {close(){alive=false;clearInterval(timer);}};
 }
