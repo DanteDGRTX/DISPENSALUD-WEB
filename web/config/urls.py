@@ -19,6 +19,9 @@ urlpatterns = [
     path("api/devices/v1/<str:device_id>/invitations/", devices.invitation),
     path("api/devices/v1/<str:device_id>/remove-member/", devices.remove_member),
     path("api/devices/v1/<str:device_id>/schedule/", devices.schedule),
+    path("api/devices/v1/<str:device_id>/control/", devices.control_status),
+    path("api/devices/v1/<str:device_id>/commands/", devices.commands),
+    path("api/devices/v1/<str:device_id>/exchange/", devices.exchange),
     path("administracion/", admin.site.urls),
     path("api/inventory/v1/", include("inventory.urls")),
     path("api/ai/v1/prescriptions/extract/", prescription_ai.extract),
@@ -43,6 +46,7 @@ urlpatterns = [
     path("historial/", firebase.shell, {"page":"history"}, name="history"),
     path("alertas/", firebase.shell, {"page":"alerts"}, name="alerts"),
     path("equipo/", firebase.shell, {"page":"device"}, name="device"),
+    path("equipo/control/", firebase.shell, {"page":"device"}, name="device_control"),
     path("perfil/", firebase.shell, {"page":"profile"}, name="profile"),
 ]
 

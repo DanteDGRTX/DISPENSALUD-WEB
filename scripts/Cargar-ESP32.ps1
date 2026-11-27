@@ -11,7 +11,7 @@ if($Paso -eq 'Puertos') {
     exit
 }
 $kitRoot=Split-Path $PSScriptRoot -Parent
-$toolDirectory=Join-Path $kitRoot 'herramientas'
+$toolDirectory=if($env:DISPENSALUD_ARDUINO_TOOLS){$env:DISPENSALUD_ARDUINO_TOOLS}else{Join-Path $env:LOCALAPPDATA 'DispenSalud\arduino'}
 $cli=Join-Path $toolDirectory 'arduino-cli.exe'
 $config=Join-Path $toolDirectory 'arduino-cli.yaml'
 $fqbn='esp32:esp32:esp32doit-devkit-v1'

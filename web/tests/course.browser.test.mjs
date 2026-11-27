@@ -2,6 +2,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {resolve} from 'node:path';
+import {homedir} from 'node:os';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {spawnSync} from 'node:child_process';
 import {chromium,expect} from '@playwright/test';
@@ -15,7 +16,7 @@ import {pythonExecutable,browserOptions} from '../../scripts/test-platform.mjs';
 
 test('MVC patients, shared contract, private photos and independent reactive-agent service',{timeout:240000},async()=>{
   assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8089');
-  const output=resolve('build/course-browser');await mkdir(output,{recursive:true});
+  const output=resolve(homedir(),'.codex/artifacts/dispensalud-course-browser');await mkdir(output,{recursive:true});
   const projectId='demo-dispensalud-web',password='Curso-ficticio-2026',apps=[];
   const account=async(prefix)=>{
     const app=initializeApp({projectId,apiKey:'demo-key'},prefix+crypto.randomUUID());apps.push(app);

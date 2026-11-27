@@ -13,6 +13,8 @@
 #include "Storage.h"
 #include "ServerCA.h"
 #include "StableInput.h"
+#include "RemoteControl.h"
+#include "HardwareLog.h"
 
 // ESP32 classic, pin map supplied by the circuit's author. No motor control.
 constexpr uint8_t SENSOR_PINS[4] = {16,17,18,19};
@@ -30,6 +32,13 @@ struct Config { String ssid, password, deviceId, secret, apPassword; bool active
 Config cfg;
 SemaphoreHandle_t configLock;
 QueueHandle_t plans, jobs, answers;
+QueueHandle_t controlReports,controlResponses;
+std::atomic<bool> controlWanted(false),controlUrgent(false),resetControl(false);
+RemoteControl remoteControl;
+bool reportedLeds[4]={},reminderActive[4]={},testModeReported=false;
+OutputOrigin reportedOrigins[4]={};
+struct CommandAck { char id[33];uint64_t sequence;ControlResult result; };
+CommandAck controlAcks[8]={};uint8_t controlAckCount=0;
 struct SendJob { uint32_t index; EventRecord event; };
 struct SendAnswer { uint32_t index; bool accepted; int status; };
 std::atomic<bool> clockTrusted(false), reconnectRequested(false);
@@ -38,6 +47,106 @@ char bootId[17];
 bool portalOpen=false, buttonDown[4]={}, armed[4]={}, initialPlan=false;
 uint32_t portalSince=0, portalCloseAt=0, heldSince=0, quietSince[4]={}, startedAt[4]={}, lastScreen=0;
 char candidateId[4][65]={};
+
+const char *originName(OutputOrigin origin) {
+  const char *names[]={"IDLE","REMINDER","REMOTE","TEST","BUTTON_TEST","SAFETY"};return names[origin];
+}
+const char *hardwareName(HardwareKind kind) {
+  const char *names[]={"BUTTON_PRESSED","SENSOR_CHANGED","LED_CHANGED","MODE_CHANGED","HARDWARE_ERROR"};return names[kind];
+}
+const char *resultName(ControlResult result) {
+  const char *names[]={"OK","REMINDER_ACTIVE","EXPIRED","STALE_SEQUENCE","STORAGE_ERROR","INVALID_COMMAND","CLOCK_UNTRUSTED","TEST_MODE_ACTIVE"};return names[result];
+}
+void recordHardware(HardwareKind kind,uint8_t slot,bool value,OutputOrigin origin) {
+  HardwareRecord event={};strlcpy(event.bootId,bootId,sizeof(event.bootId));
+  event.sequence=++hardwareSequence;event.uptime=millis();event.observedAt=epochMs();
+  event.kind=kind;event.slot=slot;event.value=value;event.origin=origin;
+  appendHardware(event);
+}
+void outputLed(uint8_t index,bool on,OutputOrigin origin) {
+  digitalWrite(LED_PINS[index],on?HIGH:LOW);reportedOrigins[index]=origin;
+  if(reportedLeds[index]!=on){reportedLeds[index]=on;recordHardware(HW_LED,index+1,on,origin);}
+}
+void trackTestMode(OutputOrigin origin) {
+  bool active=remoteControl.testing(millis());
+  if(active!=testModeReported){testModeReported=active;recordHardware(HW_MODE,0,active,origin);}
+}
+void clearRemoteOutputs() {
+  remoteControl.reset();controlAckCount=0;trackTestMode(ORIGIN_SAFETY);
+}
+String hardwareId(const HardwareRecord &event) { return String(event.bootId)+"-"+String(event.sequence); }
+void makeControlReport() {
+  JsonDocument doc;auto state=doc["state"].to<JsonObject>();
+  bool low[4];xSemaphoreTake(configLock,portMAX_DELAY);for(uint8_t i=0;i<4;i++)low[i]=cfg.activeLow[i];xSemaphoreGive(configLock);
+  for(uint8_t i=0;i<4;i++) {
+    state["leds"][i]=reportedLeds[i];state["reminderActive"][i]=reminderActive[i];state["ledOrigins"][i]=originName(reportedOrigins[i]);
+    if(sensors[i].ready())state["sensors"][i]=sensors[i].value()!=low[i];else state["sensors"][i]=nullptr;
+    if(buttons[i].ready())state["buttons"][i]=buttons[i].value();else state["buttons"][i]=nullptr;
+  }
+  if(remoteControl.testing(millis())&&epochMs())state["testModeUntil"]=epochMs()+remoteControl.remaining(millis());else state["testModeUntil"]=nullptr;
+  if(!hardwareHealthy)state["telemetryError"]="HARDWARE_STORAGE_ERROR";
+  else if(hardwareFull)state["telemetryError"]="HARDWARE_LOG_FULL";else state["telemetryError"]=nullptr;
+  auto acks=doc["acks"].to<JsonArray>();
+  for(uint8_t i=0;i<controlAckCount;i++) {
+    auto ack=acks.add<JsonObject>();ack["id"]=controlAcks[i].id;ack["sequence"]=controlAcks[i].sequence;
+    ack["status"]=controlAcks[i].result==RESULT_OK?"executed":controlAcks[i].result==RESULT_EXPIRED?"expired":"error";
+    ack["code"]=resultName(controlAcks[i].result);
+  }
+  auto events=doc["hardwareEvents"].to<JsonArray>();
+  for(uint32_t index=hardwareAck;hardwareHealthy&&index<hardwareCount&&index<hardwareAck+12;index++) {
+    HardwareRecord event;if(!readHardware(index,event)){hardwareHealthy=false;break;}
+    auto row=events.add<JsonObject>();row["id"]=hardwareId(event);row["bootId"]=event.bootId;row["sequence"]=event.sequence;
+    row["kind"]=hardwareName(event.kind);row["slot"]=event.slot;row["value"]=event.value;row["source"]=originName(event.origin);
+    if(event.observedAt)row["observedAt"]=event.observedAt;else row["observedAt"]=nullptr;row["uptimeMs"]=event.uptime;
+  }
+  String *text=new(std::nothrow) String;
+  if(!text)return;serializeJson(doc,*text);
+  if(xQueueSend(controlReports,&text,0)!=pdTRUE)delete text;
+}
+bool commandIdentity(JsonObject row) {
+  String id=row["id"].as<String>();if(id.length()!=32||!row["sequence"].is<uint64_t>()||!row["sequence"].as<uint64_t>())return false;
+  for(char c:id)if(!isDigit(c)&&(c<'a'||c>'f'))return false;return true;
+}
+void applyControlResponse(const String &response) {
+  JsonDocument doc;
+  if(deserializeJson(doc,response)||doc["schema"]!=2||!doc["commands"].is<JsonArray>()||doc["commands"].size()>8)return;
+  uint64_t floor=doc["sequenceFloor"]|uint64_t(0);
+  if(floor>remoteControl.highest){if(preferences.putULong64("controlSeq",floor)!=8)return;remoteControl.floor(floor);}
+  for(JsonVariant id:doc["acknowledgedCommandIds"].as<JsonArray>()) {
+    for(uint8_t i=0;i<controlAckCount;)if(id.as<String>()==controlAcks[i].id){for(uint8_t j=i+1;j<controlAckCount;j++)controlAcks[j-1]=controlAcks[j];controlAckCount--;}else i++;
+  }
+  uint32_t accepted=hardwareAck;
+  for(JsonVariant id:doc["acceptedHardwareIds"].as<JsonArray>()) {
+    HardwareRecord event;
+    if(accepted<hardwareCount&&readHardware(accepted,event)&&id.as<String>()==hardwareId(event))accepted++;
+  }
+  if(accepted>hardwareAck)saveHardwareAck(preferences,accepted);
+  for(JsonObject row:doc["commands"].as<JsonArray>()) {
+    if(!commandIdentity(row)||controlAckCount>=8)continue;
+    const String id=row["id"].as<String>();bool pending=false;
+    for(uint8_t i=0;i<controlAckCount;i++)pending|=id==controlAcks[i].id;
+    if(pending)continue;
+    RemoteCommand command={};command.sequence=row["sequence"].as<uint64_t>();command.expiresAt=row["expiresAt"]|int64_t(0);
+    String action=row["action"].as<String>();
+    bool valid=row["expiresAt"].is<int64_t>()&&command.sequence<=9007199254740991ULL;
+    if(action=="SET_LED")command.action=SET_LED_COMMAND;
+    else if(action=="GET_STATUS")command.action=STATUS_COMMAND;
+    else if(action=="LED_TEST")command.action=LED_TEST_COMMAND;
+    else if(action=="TEST_MODE")command.action=TEST_MODE_COMMAND;else valid=false;
+    command.slot=row["slot"]|0;command.on=row["parameters"]["on"]|false;command.enabled=row["parameters"]["enabled"]|false;
+    command.duration=row["parameters"]["durationMs"]|uint32_t(0);
+    if(command.action==SET_LED_COMMAND)valid&=row["slot"].is<uint8_t>()&&row["parameters"]["on"].is<bool>()&&row["parameters"]["durationMs"].is<uint32_t>();
+    if(command.action==LED_TEST_COMMAND||command.action==TEST_MODE_COMMAND)valid&=row["parameters"]["durationMs"].is<uint32_t>();
+    if(command.action==TEST_MODE_COMMAND)valid&=row["parameters"]["enabled"].is<bool>();
+    ControlResult result=valid?remoteControl.check(command,reminderActive,millis(),epochMs()):RESULT_INVALID;
+    if(result!=RESULT_STALE) {
+      if(!storageHealthy||preferences.putULong64("controlSeq",command.sequence)!=8)result=RESULT_STORAGE;
+      else {remoteControl.floor(command.sequence);if(result==RESULT_OK)remoteControl.apply(command,millis(),epochMs());}
+    }
+    auto &ack=controlAcks[controlAckCount++];strlcpy(ack.id,id.c_str(),sizeof(ack.id));ack.sequence=command.sequence;ack.result=result;
+    trackTestMode(ORIGIN_REMOTE);controlUrgent.store(true);
+  }
+}
 
 const char *kindName(uint8_t kind) {
   switch(kind){case ALERT:return "ALERT";case SILENCED:return "SILENCED";case ACCESS:return "ACCESS";default:return "MISSED";}
@@ -118,7 +227,7 @@ void setupPortal() {
     }
     xSemaphoreTake(configLock,portMAX_DELAY);
     // Avoid mixing histories when moving the physical unit to another device identity.
-    if(!cfg.deviceId.isEmpty() && cfg.deviceId!=id && disk.ledgerCount){
+    if(!cfg.deviceId.isEmpty() && cfg.deviceId!=id && (disk.ledgerCount||remoteControl.highest||hardwareCount)){
       xSemaphoreGive(configLock);
       portal.send(409,"text/plain; charset=utf-8","Este equipo tiene historial. Conserva su ID o solicita un reinicio controlado.");return;
     }
@@ -168,23 +277,58 @@ int https(const Config &config,const String &path,const String *payload,String &
   http.end();return status;
 }
 void networkTask(void *) {
-  uint32_t reconnectAt=0,planAt=0,retryAt=0;bool ntpStarted=false;
+  uint32_t reconnectAt=0,planAt=0,retryAt=0,controlAt=0,reportSequence=0;
+  uint8_t controlFailures=0;bool ntpStarted=false,wasConnected=false,waitingReport=false,newControlSession=true;
+  char sessionId[17]={};
   for(;;){
     Config config;xSemaphoreTake(configLock,portMAX_DELAY);config=cfg;xSemaphoreGive(configLock);
     uint32_t now=millis();
-    if(reconnectRequested.exchange(false)){WiFi.disconnect();reconnectAt=0;planAt=0;}
+    if(reconnectRequested.exchange(false)){WiFi.disconnect();reconnectAt=0;planAt=0;newControlSession=true;resetControl.store(true);}
     if(WiFi.status()!=WL_CONNECTED){
+      if(wasConnected){wasConnected=false;newControlSession=true;waitingReport=false;resetControl.store(true);}
       if(!config.ssid.isEmpty()&&int32_t(now-reconnectAt)>=0){
         WiFi.begin(config.ssid.c_str(),config.password.c_str());reconnectAt=now+30000;
       }
       vTaskDelay(pdMS_TO_TICKS(200));continue;
     }
+    if(!wasConnected){wasConnected=true;newControlSession=true;controlAt=0;}
     if(!ntpStarted){
       sntp_set_time_sync_notification_cb([](struct timeval*){clockTrusted.store(true);});
       configTzTime("PET5","time.google.com","pool.ntp.org");ntpStarted=true;
     }
     if(!clockTrusted.load()||config.deviceId.isEmpty()||config.secret.isEmpty()){
       vTaskDelay(pdMS_TO_TICKS(200));continue;
+    }
+    if(newControlSession) {
+      snprintf(sessionId,sizeof(sessionId),"%08lx%08lx",(unsigned long)esp_random(),(unsigned long)esp_random());
+      reportSequence=0;newControlSession=false;waitingReport=false;
+      String *old=nullptr;while(xQueueReceive(controlReports,&old,0)==pdTRUE)delete old;
+      resetControl.store(true);
+    }
+    if(controlUrgent.exchange(false)&&int32_t(now-controlAt)<0)controlAt=now+1000;
+    if(int32_t(now-controlAt)>=0&&!waitingReport){controlWanted.store(true);waitingReport=true;}
+    String *report=nullptr;
+    if(waitingReport&&xQueueReceive(controlReports,&report,0)==pdTRUE) {
+      JsonDocument doc;bool valid=!deserializeJson(doc,*report);delete report;waitingReport=false;
+      if(valid) {
+        doc["protocol"]=2;doc["firmware"]="2.0.0-control";doc["bootId"]=bootId;doc["sessionId"]=sessionId;
+        doc["reportSequence"]=++reportSequence;doc["uptimeMs"]=millis();
+        auto capabilities=doc["capabilities"].to<JsonArray>();
+        for(const char *cap:{"SET_LED","GET_STATUS","LED_TEST","TEST_MODE","HARDWARE_EVENTS"})capabilities.add(cap);
+        if(reportSequence==1)doc["acks"].to<JsonArray>();
+        String payload,response;serializeJson(doc,payload);int status=https(config,"exchange/",&payload,response);lastHttp.store(status);
+        JsonDocument check;
+        if(status==200&&!deserializeJson(check,response)&&check["schema"]==2&&check["sessionId"].as<String>()==sessionId) {
+          String *result=new(std::nothrow) String(std::move(response));
+          if(result&&xQueueSend(controlResponses,&result,0)!=pdTRUE)delete result;
+          controlFailures=0;controlAt=millis()+15000;
+        } else {
+          if(controlFailures<4)controlFailures++;
+          controlAt=millis()+min(uint32_t(120000),uint32_t(15000)<<controlFailures)+(esp_random()%1000);
+          // Reconnection starts a new control session: never replay a manual test.
+          newControlSession=true;resetControl.store(true);
+        }
+      }else controlAt=millis()+15000;
     }
     SendJob job;
     if(int32_t(now-retryAt)>=0&&xQueueReceive(jobs,&job,0)==pdTRUE){
@@ -261,7 +405,7 @@ void sensorsAndAlerts() {
   PlanRow *active[4]={};
   bool low[4];xSemaphoreTake(configLock,portMAX_DELAY);for(uint8_t i=0;i<4;i++)low[i]=cfg.activeLow[i];xSemaphoreGive(configLock);
   for(uint8_t i=0;i<4;i++){
-    sensors[i].update(digitalRead(SENSOR_PINS[i])==HIGH,now);
+    if(sensors[i].update(digitalRead(SENSOR_PINS[i])==HIGH,now))recordHardware(HW_SENSOR,i+1,sensors[i].value()!=low[i],ORIGIN_IDLE);
     buttons[i].update(digitalRead(BUTTON_PINS[i])==LOW,now);
   }
   if(storageHealthy)for(uint16_t i=0;i<disk.count;i++){
@@ -279,11 +423,14 @@ void sensorsAndAlerts() {
     if(!superseded&&(!active[slot]||active[slot]->at<plan.at))active[slot]=&plan;
   }
   bool sound=false;
+  for(uint8_t i=0;i<4;i++)reminderActive[i]=active[i]!=nullptr;
+  remoteControl.reconcile(reminderActive,now);trackTestMode(ORIGIN_REMINDER);
   for(uint8_t i=0;i<4;i++){
     PlanRow *plan=active[i];
     bool press=buttons[i].ready()&&buttons[i].value();
     bool edge=press&&!buttonDown[i];buttonDown[i]=press;
-    if(!plan){digitalWrite(LED_PINS[i],LOW);candidateId[i][0]=0;armed[i]=false;quietSince[i]=0;continue;}
+    if(edge){recordHardware(HW_BUTTON,i+1,true,remoteControl.testing(now)?ORIGIN_BUTTON_TEST:ORIGIN_IDLE);if(!plan)remoteControl.button(i,now);}
+    if(!plan){outputLed(i,remoteControl.output(i,now),remoteControl.origin(i,now));candidateId[i][0]=0;armed[i]=false;quietSince[i]=0;continue;}
     if(strcmp(candidateId[i],plan->id)){
       strlcpy(candidateId[i],plan->id,sizeof(candidateId[i]));armed[i]=false;quietSince[i]=0;startedAt[i]=now;
     }
@@ -298,9 +445,9 @@ void sensorsAndAlerts() {
       if(uint32_t(now-quietSince[i])>=500)armed[i]=true;
     }else if(!stable)quietSince[i]=0;
     if(detecting&&armed[i]){
-      if(record(*plan,ACCESS)){armed[i]=false;digitalWrite(LED_PINS[i],LOW);continue;}
+      if(record(*plan,ACCESS)){armed[i]=false;outputLed(i,false,ORIGIN_REMINDER);continue;}
     }
-    digitalWrite(LED_PINS[i],(row->flags&MISSED)?(now/700)%2:HIGH);
+    outputLed(i,(row->flags&MISSED)?(now/700)%2:HIGH,ORIGIN_REMINDER);
     if(!(row->flags&(SILENCED|MISSED|ACCESS)))sound=true;
   }
   digitalWrite(BUZZER_PIN,storageHealthy&&sound&&(now/500)%2);
@@ -311,6 +458,7 @@ void screen() {
   if(!storageHealthy){first="Revisar memoria";second="No borre datos";}
   else if(portalOpen){first="WiFi 192.168.4.1";xSemaphoreTake(configLock,portMAX_DELAY);second=cfg.apPassword;xSemaphoreGive(configLock);}
   else if(!clockTrusted.load()){first="Verificando hora";second="Conecte WiFi";}
+  else if(remoteControl.testing(millis())){first="PRUEBA BOTONES";second=String(remoteControl.remaining(millis())/1000)+"s - Sin tomas";}
   else if(epochMs()>=disk.validUntil){first="Agenda no vigente";second="Sincronice WiFi";}
   else {
     for(uint8_t i=0;i<4;i++)if(candidateId[i][0]){
@@ -349,11 +497,14 @@ void setup() {
   for(uint8_t i=0;i<4;i++){digitalWrite(LED_PINS[i],LOW);pinMode(LED_PINS[i],OUTPUT);pinMode(SENSOR_PINS[i],INPUT);pinMode(BUTTON_PINS[i],INPUT_PULLUP);}
   Wire.begin(21,22);Wire.setTimeOut(20);lcd.init();lcd.backlight();
   configLock=xSemaphoreCreateMutex();plans=xQueueCreate(1,sizeof(String*));jobs=xQueueCreate(1,sizeof(SendJob));answers=xQueueCreate(1,sizeof(SendAnswer));
-  if(!configLock||!plans||!jobs||!answers){lcd.print("Memoria no lista");return;}
+  controlReports=xQueueCreate(1,sizeof(String*));controlResponses=xQueueCreate(1,sizeof(String*));
+  if(!configLock||!plans||!jobs||!answers||!controlReports||!controlResponses){lcd.print("Memoria no lista");return;}
   loadConfig();
   storageHealthy=loadStorage();
   // Only initialize a completely erased partition, never a failed existing volume.
   if(!storageHealthy&&blankFilesystem()&&LittleFS.format())storageHealthy=loadStorage();
+  if(storageHealthy)hardwareHealthy=loadHardware(preferences);
+  remoteControl.floor(preferences.getULong64("controlSeq",0));
   WiFi.mode(WIFI_STA);
   setupPortal();
   if(cfg.ssid.isEmpty()||cfg.deviceId.isEmpty())openPortal();
@@ -361,7 +512,7 @@ void setup() {
   Serial.println("DispenSalud listo. Solo registra acceso; no confirma ingestion.");
 }
 void loop() {
-  if(!configLock||!plans||!jobs||!answers){delay(10);return;}
+  if(!configLock||!plans||!jobs||!answers||!controlReports||!controlResponses){delay(10);return;}
   portal.handleClient();
   uint32_t now=millis();
   if(portalOpen&&(uint32_t(now-portalSince)>300000||(portalCloseAt&&int32_t(now-portalCloseAt)>=0))){
@@ -370,7 +521,13 @@ void loop() {
   if(buttons[0].ready()&&buttons[3].ready()&&buttons[0].value()&&buttons[3].value()){
     if(!heldSince)heldSince=now;if(uint32_t(now-heldSince)>=5000)openPortal();
   }else heldSince=0;
+  if(resetControl.exchange(false)){
+    clearRemoteOutputs();String *old=nullptr;while(xQueueReceive(controlResponses,&old,0)==pdTRUE)delete old;
+  }
   sensorsAndAlerts();
+  String *controlResponse=nullptr;
+  if(xQueueReceive(controlResponses,&controlResponse,0)==pdTRUE){applyControlResponse(*controlResponse);delete controlResponse;sensorsAndAlerts();}
+  if(controlWanted.exchange(false))makeControlReport();
   static bool inflight=false;
   SendAnswer answer;
   if(xQueueReceive(answers,&answer,0)==pdTRUE){

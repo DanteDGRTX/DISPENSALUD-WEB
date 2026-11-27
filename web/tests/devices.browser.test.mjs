@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
+import {homedir} from 'node:os';
 import {chromium,expect} from '@playwright/test';
 import {initializeApp,deleteApp} from 'firebase/app';
 import {getAuth,connectAuthEmulator,createUserWithEmailAndPassword,sendEmailVerification,applyActionCode,reload} from 'firebase/auth';
@@ -16,7 +17,7 @@ import {pythonExecutable,browserOptions} from '../../scripts/test-platform.mjs';
 test('four-slot web/API/Firestore sync, event deduplication and account isolation',{timeout:180000},async()=>{
   assert.equal(process.env.GCLOUD_PROJECT,'demo-dispensalud-web');
   await freePorts([8007]);
-  const output=resolve('../build/hardware-evidence');await mkdir(output,{recursive:true});
+  const output=resolve(homedir(),'.codex/artifacts/dispensalud-device-tests');await mkdir(output,{recursive:true});
   const base='http://127.0.0.1:8007',password='Fictitious-only-2026!';
   const apps=[];let django,browser,logs='';
   const account=async()=>{

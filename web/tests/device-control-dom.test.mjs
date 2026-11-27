@@ -1,0 +1,65 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {Window} from 'happy-dom';
+import {mountDeviceControl} from '../frontend/device-control.js';
+
+const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
+const id='a'.repeat(24);
+const sample=()=>({schema:2,serverNow:Date.now(),deviceId:id,name:'Pastillero ficticio',role:'owner',protocol:2,
+  capabilities:['SET_LED','GET_STATUS','LED_TEST','TEST_MODE'],connection:{status:'online',lastCommunicationAt:Date.now()},
+  reported:{leds:[false,false,false,false],sensors:[null,false,true,false],buttons:[false,false,false,false],reminderActive:[false,false,false,false],receivedAt:Date.now()},
+  desired:{},commands:[],hardwareEvents:[]});
+async function fixture(run,{role='owner',legacy=false,failPost=false}={}){
+  const window=new Window({url:'https://www.dispensalud.site/equipo/control/'});
+  const saved={window:globalThis.window,document:globalThis.document,fetch:globalThis.fetch};
+  Object.assign(globalThis,{window,document:window.document});
+  const state=sample(),posts=[];let failing=failPost;
+  state.role=role;if(legacy){state.protocol=null;state.capabilities=[];state.reported=null;state.connection.status='unknown';}
+  globalThis.fetch=async(url,options)=>{
+    if(options.method==='POST'){
+      const body=JSON.parse(options.body);posts.push(body);
+      if(failing){failing=false;throw Error('Fallo controlado de red');}
+      const command={id:body.requestId,action:body.action,slot:body.slot,status:'pending',createdAt:Date.now()};
+      state.commands=[command];state.desired[String(body.slot)]={on:body.parameters.on,commandId:command.id,requestedAt:Date.now()};
+      return {ok:true,json:async()=>({command,duplicate:posts.length>1})};
+    }
+    return {ok:true,json:async()=>url.endsWith('/control/')?structuredClone(state):{devices:[{id,name:state.name}]}};
+  };
+  const root=window.document.createElement('main');window.document.body.append(root);
+  const controller=mountDeviceControl(root,{uid:'fixture-user',getIdToken:async()=>'fictitious-token'});
+  const click=async action=>{const button=root.querySelector(`[data-control-action="${action}"]`);await root.onclick({target:button});await tick();};
+  try{await tick();await tick();await run({root,state,posts,controller,click});}
+  finally{controller.close();Object.assign(globalThis,saved);await window.happyDOM.close();}
+}
+test('requested light remains pending until a reported GPIO update arrives',async()=>{
+  await fixture(async({root,state,posts,click})=>{
+    assert.equal(root.querySelectorAll('[data-control-slot]').length,4);
+    await click('on');
+    const slot=root.querySelector('[data-control-slot="1"]');
+    assert.match(slot.textContent,/Última solicitud: Encender/);
+    assert.match(slot.textContent,/equipo informa apagada/);
+    assert.match(slot.textContent,/Pendiente de confirmación/);
+    assert.equal(posts[0].action,'SET_LED');assert.equal(posts[0].parameters.on,true);
+    state.reported.leds[0]=true;state.commands[0].status='executed';state.commands[0].resultCode='OK';
+    await click('refresh');assert.match(root.querySelector('[data-control-slot="1"]').textContent,/equipo informa encendida/);
+  });
+});
+test('unknown POST outcome retries the exact command ID and body',async()=>{
+  await fixture(async({root,posts,click})=>{
+    await click('on');assert.match(root.textContent,/No se confirmó el envío/);
+    await click('retry');assert.equal(posts.length,2);assert.deepEqual(posts[0],posts[1]);
+    assert.equal(root.querySelector('[data-control-action="retry"]'),null);
+  },{failPost:true});
+});
+test('viewer and legacy firmware expose honest status without active controls',async()=>{
+  await fixture(async({root})=>{assert.ok(root.querySelector('[data-control-action="on"]').disabled);assert.match(root.textContent,/permiso es de consulta/);},{role:'viewer'});
+  await fixture(async({root})=>{assert.ok(root.querySelector('[data-control-action="on"]').disabled);assert.match(root.textContent,/Estado desconocido/);assert.match(root.textContent,/firmware compatible/);},{legacy:true});
+});
+test('expired commands, stale reports and reminder priority remain visible',async()=>{
+  await fixture(async({root,state,click})=>{
+    await click('on');state.commands[0].status='expired';state.commands[0].resultCode='CONNECTION_RESET';state.connection.status='offline';
+    state.reported.reminderActive[0]=true;await click('refresh');
+    assert.match(root.textContent,/Sin conexión reciente/);assert.match(root.textContent,/estados mostrados son antiguos/);
+    assert.match(root.textContent,/No se repetirá la prueba anterior/);assert.match(root.textContent,/Tiene prioridad/);
+  });
+});

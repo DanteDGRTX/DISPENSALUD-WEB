@@ -5,7 +5,7 @@ from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from portal.private_photos.identity import authenticate
 from portal.private_photos.errors import PhotoError
-from . import store
+from . import store, control
 from .domain import DeviceError, require
 
 log = logging.getLogger(__name__)
@@ -97,3 +97,18 @@ def remove_member(request, uid, body, device_id):
 @endpoint({"POST"})
 def schedule(request, uid, body, device_id):
     return store.schedule(device_id, uid, body)
+
+
+@endpoint({"GET"})
+def control_status(request, uid, body, device_id):
+    return control.status(device_id, uid)
+
+
+@endpoint({"POST"})
+def commands(request, uid, body, device_id):
+    return control.create_command(device_id, uid, body)
+
+
+@endpoint({"POST"}, device=True)
+def exchange(request, secret, body, device_id):
+    return control.exchange(device_id, secret, body)

@@ -1,7 +1,9 @@
 // Device data is separate from manually confirmed doseEvents.
 import {dateInput,epochDay} from './contract.js';
+import {mountDeviceControl} from './device-control.js';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export function mountDevices(root,user) {
+  if(window.location.pathname==='/equipo/control/')return mountDeviceControl(root,user);
   root.dataset.uid=user.uid;
   let current=null, busy=false, dirty=false;
   const uid=user.uid;
@@ -32,7 +34,7 @@ export function mountDevices(root,user) {
       <div class="stack"><form id="device-create" class="surface"><label>Nombre del equipo<input name="name" required maxlength="60" placeholder="Pastillero de casa"></label><button>Vincular nuevo equipo</button></form>
       <form id="device-join" class="surface"><label>Invitación familiar<input name="invitation" required autocomplete="off"></label><button>Unirme</button></form></div>
       <div id="device-list" class="stack"></div>
-      ${d?`<section class="surface"><h2>${esc(d.name)}</h2><p>Permiso: ${esc(({owner:'Propietario',caregiver:'Cuidador',viewer:'Usuario de consulta'})[d.role])}</p>
+      ${d?`<section class="surface"><h2>${esc(d.name)}</h2><p><a class="device-control-link" href="/equipo/control/?equipo=${esc(d.id)}">Control del dispensador →</a></p><p>Permiso: ${esc(({owner:'Propietario',caregiver:'Cuidador',viewer:'Usuario de consulta'})[d.role])}</p>
       <p>Última conexión: ${d.lastSeen?esc(new Date(d.lastSeen).toLocaleString('es-PE',{timeZone:'America/Lima'})):'Aún no conectado'}</p>
       ${d.lowStock.length?`<p class="message" role="alert">Quedan pocas unidades en las casillas ${d.lowStock.join(', ')}. Revisa y repón el contenido.</p>`:''}
       <form id="device-slots"><div class="stack">${d.slots.map(s=>`<fieldset class="surface"><legend>Casilla ${s.slot}</legend>

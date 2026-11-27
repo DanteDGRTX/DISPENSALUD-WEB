@@ -19,6 +19,6 @@ const result = spawnSync(process.execPath, ['--test', '--test-timeout=300000', '
   '--test-reporter=junit', '--test-reporter-destination=../build/ci/reports/integration.xml',
   'tests/firestore.test.mjs', 'tests/design.browser.test.mjs',
   'tests/photos.browser.test.mjs', 'tests/course.browser.test.mjs',
-  'tests/inventory.browser.test.mjs', 'tests/devices.browser.test.mjs'], {stdio: 'inherit', windowsHide: true,env:testEnv});
+  'tests/inventory.browser.test.mjs', 'tests/devices.browser.test.mjs', 'tests/device-control.browser.test.mjs'], {stdio: 'inherit', windowsHide: true,env:testEnv});
 if (result.error) throw result.error;
 process.exitCode = result.status ?? 1;
