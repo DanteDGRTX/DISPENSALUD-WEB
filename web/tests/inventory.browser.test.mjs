@@ -341,6 +341,21 @@ test(
           fullPage: true,
           animations: 'disabled',
         });
+      // Exercise a real Firebase sign-out rejection from browser session storage.
+      // The synthetic fault is local persistence, never a fake service response.
+      await standalone.evaluate(() => {
+        const original=Storage.prototype.removeItem;
+        window.restoreFixtureStorage=()=>{Storage.prototype.removeItem=original;};
+        Storage.prototype.removeItem=function(key){
+          if(key.startsWith('firebase:authUser:'))throw new DOMException('Controlled fixture storage failure','SecurityError');
+          return original.call(this,key);
+        };
+      });
+      await standalone.getByRole('button',{name:'Cerrar sesión',exact:true}).click();
+      await expect(standalone.getByRole('alert')).toContainText('No se pudo cerrar sesión');
+      await standalone.evaluate(()=>{window.restoreFixtureStorage();delete window.restoreFixtureStorage;});
+      await standalone.getByRole('button',{name:'Cerrar sesión',exact:true}).click();
+      await expect(standalone.getByRole('heading',{name:'Acceso al inventario',exact:true})).toBeVisible();
       await standalone.close();
       await page.getByRole('button', {name: 'Salir', exact: true}).click();
       await login(b.email);

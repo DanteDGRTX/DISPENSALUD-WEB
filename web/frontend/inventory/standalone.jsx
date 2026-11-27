@@ -25,6 +25,7 @@ const auth = initializeAuth(app, {persistence: browserSessionPersistence});
 connectAuthEmulator(auth, 'http://127.0.0.1:9098', {disableWarnings: true});
 
 function AccountInventory({user}) {
+  const [logoutError,setLogoutError] = useState('');
   const client = useMemo(
     () => new InventoryClient(auth, user.uid, {base: runtime.apiOrigin + '/api/inventory/v1/'}),
     [user.uid],
@@ -47,11 +48,12 @@ function AccountInventory({user}) {
     <>
       <div className="inventory-standalone-account">
         <span>{user.email}</span>
+        {logoutError && <p role="alert">{logoutError}</p>}
         <button
           className="btn btn-outline-primary"
           onClick={() => {
             if (!lifecycle.dirty || confirm('Hay un borrador sin confirmar. ¿Cerrar sesión?'))
-              signOut(auth);
+              signOut(auth).catch(()=>setLogoutError('No se pudo cerrar sesión. Reintenta.'));
           }}
         >
           Cerrar sesión
@@ -93,7 +95,7 @@ function Standalone() {
       {user ? (
         <>
           <p role="alert">Esta cuenta necesita verificar el correo en el acceso principal.</p>
-          <button className="btn btn-primary" onClick={() => signOut(auth)}>
+          <button className="btn btn-primary" onClick={() => signOut(auth).catch(()=>setError('No se pudo cerrar sesión. Reintenta.'))}>
             Cerrar sesión
           </button>
         </>
@@ -107,16 +109,12 @@ function Standalone() {
             Contraseña
             <input name="password" type="password" autoComplete="current-password" required />
           </label>
-          {error && (
-            <p className="message error" role="alert">
-              {error}
-            </p>
-          )}
           <button type="submit" className="btn btn-primary" disabled={busy}>
             {busy ? 'Ingresando…' : 'Ingresar'}
           </button>
         </form>
       )}
+      {error && <p className="message error" role="alert">{error}</p>}
     </section>
   );
 }
