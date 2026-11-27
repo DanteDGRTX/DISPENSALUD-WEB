@@ -38,6 +38,24 @@ test('server-only reads reject offline cache and recover after reconnect',async(
  assert(!after.patients.some(p=>p.id==='offline-1'));
 });
 
+test('obsolete in-flight snapshots cannot overwrite a refreshed subscription',async()=>{
+ const a=await fixture(),b=repo(a.uid),unpack=a.unpack.bind(a),obsolete=[];
+ let release,started,hold=true;
+ const gate=new Promise(resolve=>release=resolve),decoding=new Promise(resolve=>started=resolve);
+ a.unpack=async(kind,snapshot)=>{const rows=await unpack(kind,snapshot);if(kind==='patients'&&hold){hold=false;started();await gate;}return rows;};
+ try{
+  a.watch((kind,rows)=>{if(kind==='patients')obsolete.push(rows);},error=>{throw error;});
+  await decoding;
+  const row=(await b.load()).patients[0];await b.save('patients',row.id,{...row.body,notas:'FICTICIO REFRESHED'},row);
+  await new Promise((resolve,reject)=>{
+   const timeout=setTimeout(()=>reject(Error('Fresh subscription timeout')),10000);
+   a.watch((kind,rows)=>{if(kind==='patients'&&rows[0]?.body.notas==='FICTICIO REFRESHED'){clearTimeout(timeout);resolve();}},reject);
+  });
+  release();await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(obsolete.length,0,'A subscription replaced by refresh must never publish a delayed snapshot');
+ }finally{release();a.close();b.close();}
+});
+
 test('in-flight account reads cannot publish after session revocation',async()=>{const a=await fixture();const pending=a.load();a.close();await assert.rejects(()=>pending,e=>e.code==='session-changed');});
 
 test('maximum 24 daily slots generate 168 compatible documents in one transaction',async()=>{

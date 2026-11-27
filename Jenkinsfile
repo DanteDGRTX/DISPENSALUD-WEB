@@ -24,7 +24,13 @@ pipeline {
                 sh 'web/.venv/bin/python -m pip install -r web/requirements-ci.txt'
                 dir('web') {
                     sh 'npm ci --no-audit --no-fund'
-                    sh 'npx playwright install chromium'
+                    sh '''
+                        if node -e 'const fs=require("node:fs"); const {chromium}=require("playwright"); process.exit(fs.existsSync(chromium.executablePath()) ? 0 : 1)'; then
+                            echo 'Chromium fijado ya presente en el agente'
+                        else
+                            npx playwright install chromium
+                        fi
+                    '''
                 }
             }
         }
