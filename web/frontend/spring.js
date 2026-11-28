@@ -16,6 +16,7 @@ export class SpringWorkspace {
     const previous=this.root;
     if(previous?.childNodes?.length)root.replaceChildren(...previous.childNodes);
     this.root=root;
+    root.setAttribute('aria-busy',String(this.busy));
     root.addEventListener('input',event=>{
       if(event.target.matches('[data-spring-search]')){
         const query=event.target.value.toLocaleLowerCase('es');
@@ -57,7 +58,8 @@ export class SpringWorkspace {
     if(this.busy)return;
     const allowed={workspace:'GET',patients:'POST','patients/delete':'POST',supervision:'POST'};
     if(allowed[path] !== (options.method??'GET'))throw Error('Operación inválida.');
-    const root=this.root, ticket=++this.generation;
+    let root=this.root;
+    const ticket=++this.generation;
     const drafts=path==='supervision'?[...root.querySelectorAll('form[data-spring-path="patients"][data-spring-dirty]')]
       .map(form=>Object.fromEntries(new FormData(form))):[];
     this.busy=true;
@@ -69,11 +71,11 @@ export class SpringWorkspace {
       this.check();const token=await this.auth.currentUser.getIdToken();this.check();
       const response=await fetch('/api/spring/'+path,{...options,headers:{...options.headers,Authorization:'Bearer '+token},
         credentials:'omit',cache:'no-store',redirect:'error',signal:controller.signal});
-      this.check();if(ticket!==this.generation || !root.isConnected)return;
+      this.check();root=this.root;if(ticket!==this.generation || !root?.isConnected)return;
       const type=response.headers.get('content-type')??'';
       if(type.startsWith('text/html') && [200,409,422,503].includes(response.status)){
         const html=await response.text();this.check();
-        if(ticket!==this.generation || !root.isConnected)return;
+        root=this.root;if(ticket!==this.generation || !root?.isConnected)return;
         this.html=html;this.loaded=Date.now();root.innerHTML=html;
         this.dirty=response.status!==200;
         if(path==='patients'&&this.dirty){const draft=root.querySelector('[data-spring-create] form');if(draft)draft.dataset.springDirty='1';}
@@ -89,14 +91,17 @@ export class SpringWorkspace {
         throw Error(result.error??(response.status===401?'La sesión venció o no está verificada. Actualiza tu acceso.':'No se pudo completar la operación.'));
       }
     }catch(error){
-      if(!this.active || ticket!==this.generation)return;
+      root=this.root;
+      if(!this.active || ticket!==this.generation || !root?.isConnected)return;
       this.message(error.name==='AbortError'?'La conexión tardó demasiado. El borrador se conserva. Reintenta o actualiza para comprobar el resultado.':error instanceof TypeError?'No se pudo conectar. Tu borrador se conserva para reintentar.':error.message);
       if(!root.querySelector('[data-spring-refresh]')){
         const retry=document.createElement('button');retry.type='button';retry.dataset.springRefresh='';retry.textContent='Reintentar';root.append(retry);
       }
     }finally{
-      clearTimeout(timeout);if(ticket===this.generation){this.busy=false;root.setAttribute('aria-busy','false');
-        root.querySelectorAll('[data-spring-disabled]').forEach(node=>{node.disabled=node.dataset.springDisabled==='true';delete node.dataset.springDisabled;});
+      clearTimeout(timeout);if(ticket===this.generation){this.busy=false;
+        const liveRoot=this.root;
+        liveRoot?.setAttribute('aria-busy','false');
+        liveRoot?.querySelectorAll('[data-spring-disabled]').forEach(node=>{node.disabled=node.dataset.springDisabled==='true';delete node.dataset.springDisabled;});
       }
     }
   }

@@ -66,3 +66,39 @@ test('unexpected asynchronous MVC errors are visible and cannot overwrite a revo
     client.close();globalThis.document=saved;window.close();
   }
 });
+
+for(const outcome of ['success','network failure'])test(`MVC remount during an in-flight mutation restores the live controls after ${outcome}`,async()=>{
+  const window=new Window(),saved={document:globalThis.document,FormData:globalThis.FormData,fetch:globalThis.fetch};
+  const root=window.document.createElement('main');window.document.body.append(root);
+  const auth={currentUser:{uid:'accountA',emailVerified:true,getIdToken:async()=>'test-token'}};
+  const client=new SpringWorkspace(auth,'accountA');
+  let resolveRequest,rejectRequest,requests=0;
+  try{
+    globalThis.document=window.document;globalThis.FormData=window.FormData;
+    globalThis.fetch=async()=>{
+      requests++;
+      if(requests===1)return {status:200,headers:{get:()=> 'text/html'},text:async()=>html};
+      return new Promise((resolve,reject)=>{resolveRequest=resolve;rejectRequest=reject;});
+    };
+    client.mount(root);await idle(client);
+    const input=root.querySelector('[name="nombre"]');input.value='Borrador que debe sobrevivir';
+    input.dispatchEvent(new window.Event('input',{bubbles:true}));
+    root.querySelector('form').dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
+    for(let i=0;i<20&&!resolveRequest;i++)await tick();
+    assert.equal(typeof resolveRequest,'function');
+    const live=window.document.createElement('main');window.document.body.append(live);
+    client.mount(live);root.remove();
+    assert.equal(live.querySelector('[name="nombre"]').value,'Borrador que debe sobrevivir');
+    if(outcome==='success')resolveRequest({status:200,headers:{get:()=> 'text/html'},text:async()=>html.replace('Respuesta del servicio','Mutación confirmada')});
+    else rejectRequest(new TypeError('Network unavailable'));
+    await idle(client);
+    assert.equal(requests,2,'Remounting must never resend a mutation');
+    assert.equal(live.getAttribute('aria-busy'),'false');
+    assert([...live.querySelectorAll('button,input')].every(node=>!node.disabled));
+    if(outcome==='success')assert.match(live.textContent,/Mutación confirmada/);
+    else {
+      assert.equal(live.querySelector('[name="nombre"]').value,'Borrador que debe sobrevivir');
+      assert.match(live.querySelector('[role="alert"]').textContent,/borrador se conserva/);
+    }
+  }finally{client.close();Object.assign(globalThis,saved);window.close();}
+});
