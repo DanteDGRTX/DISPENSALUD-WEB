@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "test:load": "firebase emulators:exec --config firebase.test.json --project demo-dispensalud-web --only auth,firestore \"node tests/inventory.load.mjs\"",
     "dev:inventory": "node dev/inventory-client.mjs --emulators",
     "test:inventory": "firebase emulators:exec --config firebase.test.json --project demo-dispensalud-web --only auth,firestore \"node --test tests/inventory.browser.test.mjs\"",
     "build": "node build.mjs",
