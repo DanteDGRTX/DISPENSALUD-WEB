@@ -1,10 +1,7 @@
 import {devicePicture,updateDevicePicture} from './device-picture.js';
+import {commandStatuses as statuses,commandResults as results,commandActions as actions,hardwareActions as hardware,createDeviceActivityTracker} from './device-activity.js';
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const time=value=>value?new Date(value).toLocaleString('es-PE',{timeZone:'America/Lima'}):'Sin información';
-const statuses={pending:'Pendiente de confirmación',received:'Recibida por el equipo',executed:'Aplicada por el equipo',error:'El equipo informó un error',expired:'Vencida · Sin confirmación',superseded:'Reemplazada por una orden posterior'};
-const results={OK:'Confirmada',REMINDER_ACTIVE:'Hay un recordatorio activo. Tiene prioridad.',EXPIRED:'La orden venció antes de aplicarse.',STALE_SEQUENCE:'El equipo descartó una orden antigua.',STORAGE_ERROR:'El equipo no pudo guardar la orden de forma segura.',INVALID_COMMAND:'El equipo rechazó la orden.',CLOCK_UNTRUSTED:'El equipo necesita verificar su hora.',TEST_MODE_ACTIVE:'Sal del modo de prueba de botones antes de enviar esta orden.',ACCESS_REVOKED:'La orden se canceló porque se retiró el permiso de quien la solicitó.',NO_CONFIRMATION:'El equipo no confirmó dentro del plazo.',NEWER_COMMAND:'Se envió una orden más reciente.',CONNECTION_RESET:'El equipo reinició o recuperó la conexión. No se repetirá la prueba anterior.'};
-const actions={SET_LED:'Cambiar luz',GET_STATUS:'Consultar estado',LED_TEST:'Prueba breve de luces',TEST_MODE:'Modo de prueba de botones'};
-const hardware={BUTTON_PRESSED:'Botón pulsado',SENSOR_CHANGED:'Sensor de acceso',LED_CHANGED:'Cambio de luz informado',MODE_CHANGED:'Modo de prueba',HARDWARE_ERROR:'Error de hardware'};
 
 export function mountDeviceControl(root,user,options={}){
   let alive=true,busy=false,selected=options.deviceId||'',data=null,notice='',failure='',draft=null,ticket=0,localCommandId='',model=null,modelLoading=false;
@@ -12,6 +9,11 @@ export function mountDeviceControl(root,user,options={}){
   root.dataset.uid=user.uid;
   root.innerHTML=(options.deviceId?'':'<h1>Control del dispensador</h1><p><a href="/equipo/">← Volver a Mi pastillero</a></p><button type="button" class="secondary" data-control-action="reload-list">Volver a consultar equipos</button><div data-control-list></div>')+'<p role="status" aria-live="polite">Consultando el equipo…</p>'+devicePicture()+'<details class="surface dispenser-orbit"><summary>Ver también el modelo 3D giratorio</summary><figure class="dispenser-stage"><div class="dispenser-model" data-model-state="loading"></div><figcaption>Arrastra horizontalmente para girarlo.<p class="model-fallback">La vista 3D se carga al abrir este apartado. Los controles de la imagen principal funcionan también sin WebGL.</p></figcaption></figure></details><div data-control-panel></div>';
   const message=root.querySelector('[role=status]'),panel=root.querySelector('[data-control-panel]');
+  const activity=document.createElement('section');activity.className='surface';activity.dataset.activityNotice='';activity.hidden=true;
+  activity.innerHTML='<p data-activity-message role="status" aria-live="polite" aria-atomic="true"></p><button type="button" class="secondary" data-control-action="dismiss-activity">Cerrar aviso de actividad</button>';
+  message.after(activity);
+  const activityMessage=activity.querySelector('[data-activity-message]'),trackActivity=createDeviceActivityTracker();
+  function dismissActivity(){activity.hidden=true;activityMessage.textContent='';}
   const modelHost=root.querySelector('.dispenser-model');
   const orbit=root.querySelector('.dispenser-orbit');
   orbit.ontoggle=()=>{if(orbit.open)updateModel();};
@@ -60,7 +62,7 @@ export function mountDeviceControl(root,user,options={}){
       ${!edit?'<p>Tu permiso es de consulta. El propietario o un cuidador autorizado puede enviar órdenes.</p>':''}
       <p>El equipo consulta órdenes aproximadamente cada 15 segundos. La confirmación suele tardar hasta 25 segundos con una red estable; puede tardar más o vencer.</p>
       <button data-control-action="refresh" type="button" class="secondary">Actualizar estado</button>
-      <button data-control-action="GET_STATUS" type="button" ${!supported||!edit?'disabled':''}>Pedir estado al equipo</button>
+      <button data-control-action="GET_STATUS" type="button" ${!connected||!supported||!edit?'disabled':''}>Pedir estado al equipo</button>
       ${draft?'<button data-control-action="retry" type="button">Reintentar la misma orden</button>':''}</section>
       <div class="control-slots">${[1,2,3,4].map(slot=>{
         const index=slot-1,desired=data.desired[String(slot)],command=desired?data.commands.find(c=>c.id===desired.commandId):null;
@@ -78,14 +80,14 @@ export function mountDeviceControl(root,user,options={}){
           <p>Último informe: ${esc(time(reported?.receivedAt))}</p>
           <p>Última solicitud: ${desired?(desired.on?'Encender':'Apagar'):'Ninguna'}</p>
           ${desired?`<p>Enviada: ${esc(time(desired.requestedAt))}</p><p>Orden: ${esc(command?statuses[command.status]:'Consultar actividad reciente')}</p>${command?.resultCode?`<p>${esc(results[command.resultCode]||'Resultado pendiente de revisión')}</p>`:''}`:''}
-          <div class="control-actions"><button type="button" data-control-action="on" data-slot="${slot}" ${!supported||!edit?'disabled':''}>Encender LED ${slot}</button>
-          <button type="button" class="secondary" data-control-action="off" data-slot="${slot}" ${!supported||!edit?'disabled':''}>Apagar LED ${slot}</button></div><small>Orden temporal de hasta 30 segundos. No registra una toma ni descuenta contenido.</small></section>`;
+          <div class="control-actions"><button type="button" data-control-action="on" data-slot="${slot}" ${!connected||!supported||!edit?'disabled':''}>Encender LED ${slot}</button>
+          <button type="button" class="secondary" data-control-action="off" data-slot="${slot}" ${!connected||!supported||!edit?'disabled':''}>Apagar LED ${slot}</button></div><small>Orden temporal de hasta 30 segundos. No registra una toma ni descuenta contenido.</small></section>`;
       }).join('')}</div>
       <details class="surface control-tests"><summary>Pruebas del equipo con Luis</summary><p>Los recordatorios tienen prioridad. Las pruebas terminan automáticamente y se cancelan al reiniciar o recuperar la conexión.</p>
         <p>Prueba de botones: ${reported?.testModeUntil&&reported.testModeUntil>data.serverNow?'Activa hasta '+esc(time(reported.testModeUntil)):'No informada como activa'}</p>
-        <button type="button" data-control-action="LED_TEST" ${!supported||!edit?'disabled':''}>Probar las cuatro luces durante 5 segundos</button>
-        <button type="button" data-control-action="test-on" ${!supported||!edit?'disabled':''}>Probar botones durante 60 segundos</button>
-        <button type="button" class="secondary" data-control-action="test-off" ${!supported||!edit?'disabled':''}>Salir del modo de prueba</button>
+        <button type="button" data-control-action="LED_TEST" ${!connected||!supported||!edit?'disabled':''}>Probar las cuatro luces durante 5 segundos</button>
+        <button type="button" data-control-action="test-on" ${!connected||!supported||!edit?'disabled':''}>Probar botones durante 60 segundos</button>
+        <button type="button" class="secondary" data-control-action="test-off" ${!connected||!supported||!edit?'disabled':''}>Salir del modo de prueba</button>
         <p>En este modo, cada botón permite probar su luz durante 2 segundos. Fuera del modo de prueba conserva su función de silenciar el recordatorio.</p>
         <p>El estado informado confirma la salida que aplicó el programa. Luis debe observar el montaje para comprobar que el LED físico funciona.</p>
         ${reported?.telemetryError?'<p class="message error">El equipo informó un problema al guardar la actividad de hardware. Revisa su memoria; los recordatorios conservan su función.</p>':''}</details>
@@ -98,6 +100,9 @@ export function mountDeviceControl(root,user,options={}){
     if(!selected)return;
     const generation=++ticket,next=await api(selected+'/control/');
     if(generation!==ticket||!alive)return;
+    if(data?.deviceId!==next.deviceId)dismissActivity();
+    const activityNotices=trackActivity(next);
+    if(activityNotices.length){activityMessage.textContent=activityNotices.join(' ');activity.hidden=false;}
     data=next;failure='';
     const local=next.commands.find(c=>c.id===localCommandId);
     if(local?.status==='executed')notice='El equipo confirmó la orden. Consulta el estado informado de la luz.';
@@ -113,10 +118,11 @@ export function mountDeviceControl(root,user,options={}){
     const button=event.target.closest('button');if(!button||button.disabled||busy)return;
     const action=button.dataset.controlAction,id=button.dataset.controlDevice;
     if(!action&&!id)return;
+    if(action==='dismiss-activity'){dismissActivity();return;}
     busy=true;failure='';draw();
     try{
-      if(action==='reload-list'){selected='';data=null;draft=null;notice='';localCommandId='';panel.replaceChildren();await start();}
-      else if(id){selected=id;data=null;draft=null;notice='';localCommandId='';await refresh();}
+      if(action==='reload-list'){selected='';data=null;draft=null;notice='';localCommandId='';dismissActivity();panel.replaceChildren();await start();}
+      else if(id){selected=id;data=null;draft=null;notice='';localCommandId='';dismissActivity();await refresh();}
       else if(action==='refresh')await refresh();
       else if(action==='retry'&&draft)await send(draft);
       else{

@@ -88,7 +88,11 @@ test('MVC patients, shared contract, private photos and independent reactive-age
     const image=spawnSync(pythonExecutable(),['-c',"from PIL import Image;import sys;Image.new('RGB',(120,100),(25,110,190)).save(sys.argv[1])",png],{windowsHide:true});assert.equal(image.status,0);
     await card().getByRole('button',{name:'Foto',exact:true}).click();await page.locator('.private-photo-editor input').setInputFiles(png);
     await page.getByRole('button',{name:'Subir foto',exact:true}).click();await expect(page.locator('.photo-status')).toHaveText('Foto subida y confirmada.');
-    await page.getByRole('button',{name:'Cancelar',exact:true}).click();await expect(card().locator('.avatar img')).toBeVisible();
+    // Server upload confirmation precedes finishing the preview refresh. The
+    // dialog deliberately ignores closing while the photo operation is pending.
+    await expect(page.locator('#editor-form')).not.toHaveAttribute('data-pending','1');
+    await page.getByRole('button',{name:'Cancelar',exact:true}).click();
+    await expect(page.locator('#editor')).not.toBeVisible();await expect(card().locator('.avatar img')).toBeVisible();
     const photo=await(await fetch(base+'/api/photos/v1/patients/'+patient.id+'/',{headers:{Authorization:'Bearer '+a.token}})).json();
     assert.equal((await fetch(base+'/api/photos/v1/files/'+photo.photoId+'/',{headers:{Authorization:'Bearer '+b.token}})).status,404);
     const foreign=await request('patients','POST',{id:patient.id,revision:String(patient.revision),mutationId:patient.mutationId,nombre:'FICTICIO AJENO',edad:'60',notas:'',contactoEmergencia:'Contacto'},b.token);
