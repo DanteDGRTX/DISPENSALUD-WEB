@@ -49,7 +49,7 @@ export class AccountRepository {
   }
   async recordManual(dose,treatment,allDoses,takenAt,omitted,now=Date.now()) {
     this.check(); const body=manualBody(dose,takenAt,omitted,now);
-    await runTransaction(this.db,async tx=>{
+    const commit=()=>runTransaction(this.db,async tx=>{
       this.check();const ds=await tx.get(this.ref('doseEvents',dose.id));this.expect(ds,dose);
       const ts=await tx.get(this.ref('treatments',treatment.id));this.expect(ts,treatment);
       const ps=await tx.get(this.ref('patients',dose.body.patientId));ensure(ps.exists() && !ps.data().deleted,'El paciente ya no está disponible.');
@@ -59,7 +59,14 @@ export class AccountRepository {
       }
       this.check();tx.set(this.ref('treatments',treatment.id),this.envelope('treatments',treatment.id,ts.data().body,treatment.revision+1));
       tx.set(this.ref('doseEvents',dose.id),this.envelope('doseEvents',dose.id,body,dose.revision+1));
-    });this.check();
+    });
+    try{await commit();}catch(error){
+      // A near-current client timestamp may lead Google's clock by a fraction
+      // of a second. Retry once with the original payload; never relax the rules.
+      if(error.code!=='permission-denied'||Math.abs(Date.now()-now)>5000)throw error;
+      await new Promise(resolve=>setTimeout(resolve,1000));this.check();await commit();
+    }
+    this.check();
   }
 }
 function validateId(id){ensure(typeof id==='string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(id) && !/^demo-/i.test(id),'Identificador inválido.');}
