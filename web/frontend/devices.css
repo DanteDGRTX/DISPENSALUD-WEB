@@ -35,6 +35,33 @@
 [data-devices-root] .device-setup { margin-block:1.5rem; }
 [data-devices-root] .control-actions { display:flex; flex-wrap:wrap; }
 [data-devices-root] .control-actions button { flex:1; min-height:56px; font-size:1.1rem; }
+[data-devices-root] .dispenser-picture-stage { margin:1.25rem 0; border:1px solid #29495e; border-radius:1.5rem; overflow:hidden; background:#071426; color:#e2f4ff; }
+[data-devices-root] .dispenser-picture { position:relative; max-width:880px; margin:auto; }
+[data-devices-root] .dispenser-picture-art { display:block; width:100%; height:auto; }
+[data-devices-root] [data-picture-led][data-output=on][data-stale=false] { visibility:hidden; }
+[data-devices-root] .picture-display-cover { fill:#041421; stroke:#0a2a3d; stroke-width:12; }
+[data-devices-root] .picture-display-brand { fill:#39b9f8; font-size:66px; font-family:system-ui,sans-serif; font-weight:700; }
+[data-devices-root] .picture-display-state { fill:#bbdef3; font-size:52px; font-family:system-ui,sans-serif; }
+[data-devices-root] .picture-slot-number { fill:#061c30; stroke:#d8f1ff; stroke-width:6; paint-order:stroke; font-size:58px; font-family:system-ui,sans-serif; font-weight:800; }
+[data-devices-root] button.picture-button { position:absolute; display:grid; place-items:center; width:5.3%; aspect-ratio:1; min-width:44px; min-height:44px; padding:0; margin:0; transform:translate(-50%,-50%); border-radius:50%; border:2px solid #41c5f7; background:#061d2e; color:#e5f9ff; font-size:clamp(1rem,2vw,1.3rem); box-shadow:0 0 0 3px #06121d,0 4px 8px #0008; touch-action:manipulation; }
+[data-devices-root] button.picture-button:disabled { opacity:1; border-color:#678899; color:#a6bfcc; cursor:not-allowed; }
+[data-devices-root] .picture-button[aria-pressed=true]:not(:disabled) { background:#0d536f; box-shadow:0 0 0 3px #06121d,0 0 20px #29bbf280; }
+[data-devices-root] button.picture-button[data-pending=true] { outline:3px solid #f4bc57; outline-offset:4px; }
+[data-devices-root] .picture-button-1 { left:31.2%; top:67%; }
+[data-devices-root] .picture-button-2 { left:40.8%; top:70.5%; }
+[data-devices-root] .picture-button-3 { left:52.4%; top:73.1%; }
+[data-devices-root] .picture-button-4 { left:65%; top:74.7%; }
+[data-devices-root] .dispenser-picture-stage figcaption { text-align:center; padding:0 1.2rem 1.5rem; }
+[data-devices-root] .dispenser-picture-stage figcaption strong { font-size:1.45rem; }
+[data-devices-root] .dispenser-picture-stage figcaption p { color:#c1d9e9; margin:.7rem auto; max-width:55rem; }
+[data-devices-root] .dispenser-picture-stage figcaption small { color:#a3bece; }
+[data-devices-root] .dispenser-orbit { margin-block:1rem; }
+[data-devices-root] .dispenser-orbit>summary { padding:.5rem; font-weight:700; cursor:pointer; }
+@media(max-width:640px) {
+  [data-devices-root] .dispenser-picture { width:calc(100% + 24px); margin-inline:-12px; }
+  [data-devices-root] button.picture-button { min-width:24px; min-height:24px; width:7%; font-size:.8rem; border-width:1px; box-shadow:0 0 0 2px #06121d,0 2px 5px #0008; }
+  [data-devices-root] button.picture-button[data-pending=true] { outline-width:2px; outline-offset:2px; }
+}
 .care-app.simple-user .app-content { font-size:1.125rem; line-height:1.65; }
 .care-app.simple-user .senior-actions { display:flex; flex-wrap:wrap; gap:1rem; margin-block:1rem; }
 .care-app.simple-user .senior-actions a { padding:1rem 1.4rem; background:#087dab; color:white; border-radius:.75rem; font-weight:700; text-decoration:none; }

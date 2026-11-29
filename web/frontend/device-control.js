@@ -1,3 +1,4 @@
+import {devicePicture,updateDevicePicture} from './device-picture.js';
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const time=value=>value?new Date(value).toLocaleString('es-PE',{timeZone:'America/Lima'}):'Sin información';
 const statuses={pending:'Pendiente de confirmación',received:'Recibida por el equipo',executed:'Aplicada por el equipo',error:'El equipo informó un error',expired:'Vencida · Sin confirmación',superseded:'Reemplazada por una orden posterior'};
@@ -9,12 +10,14 @@ export function mountDeviceControl(root,user,options={}){
   let alive=true,busy=false,selected=options.deviceId||'',data=null,notice='',failure='',draft=null,ticket=0,localCommandId='',model=null,modelLoading=false;
   const requests=new Set();
   root.dataset.uid=user.uid;
-  root.innerHTML=(options.deviceId?'':'<h1>Control del dispensador</h1><p><a href="/equipo/">← Volver a Mi pastillero</a></p><button type="button" class="secondary" data-control-action="reload-list">Volver a consultar equipos</button><div data-control-list></div>')+'<p role="status" aria-live="polite">Consultando el equipo…</p><figure class="dispenser-stage"><div class="dispenser-model" data-model-state="loading"></div><figcaption>Tu pastillero · Cuatro compartimentos<br><span>Pulsa los botones del modelo o usa los controles de abajo. Arrastra horizontalmente para girarlo.</span><p class="model-fallback">Cargando vista 3D. Los botones de abajo funcionan también sin gráficos 3D.</p></figcaption></figure><div data-control-panel></div>';
+  root.innerHTML=(options.deviceId?'':'<h1>Control del dispensador</h1><p><a href="/equipo/">← Volver a Mi pastillero</a></p><button type="button" class="secondary" data-control-action="reload-list">Volver a consultar equipos</button><div data-control-list></div>')+'<p role="status" aria-live="polite">Consultando el equipo…</p>'+devicePicture()+'<details class="surface dispenser-orbit"><summary>Ver también el modelo 3D giratorio</summary><figure class="dispenser-stage"><div class="dispenser-model" data-model-state="loading"></div><figcaption>Arrastra horizontalmente para girarlo.<p class="model-fallback">La vista 3D se carga al abrir este apartado. Los controles de la imagen principal funcionan también sin WebGL.</p></figcaption></figure></details><div data-control-panel></div>';
   const message=root.querySelector('[role=status]'),panel=root.querySelector('[data-control-panel]');
   const modelHost=root.querySelector('.dispenser-model');
+  const orbit=root.querySelector('.dispenser-orbit');
+  orbit.ontoggle=()=>{if(orbit.open)updateModel();};
   function updateModel(){
-    if(!data||!alive)return;
-    const enabled=!busy&&data.protocol===2&&data.capabilities.includes('SET_LED')&&['owner','caregiver'].includes(data.role);
+    if(!data||!alive||!orbit.open)return;
+    const enabled=!busy&&!failure&&data.connection.status==='online'&&data.protocol===2&&data.capabilities.includes('SET_LED')&&['owner','caregiver'].includes(data.role);
     if(model){model.update({enabled,leds:data.reported?.leds});return;}
     if(modelLoading)return;modelLoading=true;
     import('/static/portal/firebase/dispenser-3d.js').then(module=>{
@@ -43,6 +46,7 @@ export function mountDeviceControl(root,user,options={}){
   function draw(){
     if(!alive)return;
     message.textContent=failure||notice;
+    updateDevicePicture(root,data,busy,failure);
     if(!data)return;
     updateModel();
     const supported=data.protocol===2&&data.capabilities.includes('SET_LED'),edit=data.role==='owner'||data.role==='caregiver';

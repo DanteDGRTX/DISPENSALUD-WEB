@@ -87,3 +87,30 @@ test('per-module inventory remains estimated, flags low stock and firmware pendi
     assert.doesNotMatch(root.textContent,/Toma confirmada/);
   });
 });
+
+test('the supplied picture controls real commands while reported lights stay independent of pending intent',async()=>{
+  await fixture(async({root,state,posts,click})=>{
+    assert.equal(root.querySelectorAll('[data-picture-slot]').length,4);
+    assert.match(root.querySelector('.dispenser-picture-art image').getAttribute('href'),/pastillero-control.png$/);
+    await root.onclick({target:root.querySelector('[data-picture-slot="1"]')});
+    assert.equal(posts[0].slot,1);assert.equal(posts[0].parameters.on,true);
+    assert.equal(root.querySelector('[data-picture-led="1"]').dataset.output,'off');
+    assert.equal(root.querySelector('[data-picture-slot="1"]').dataset.pending,'true');
+    await root.onclick({target:root.querySelector('[data-picture-slot="1"]')});
+    assert.equal(posts[1].parameters.on,false,'The second click changes the requested intent without fabricating a reported light');
+    state.connection.status='offline';state.reported.leds[0]=true;await click('refresh');
+    const button=root.querySelector('[data-picture-slot="1"]');assert(button.disabled);
+    await root.onclick({target:button});assert.equal(posts.length,2);
+    assert.equal(root.querySelector('[data-picture-led="1"]').dataset.stale,'true');
+  });
+});
+
+test('the optional rotating view loads only when opened and a WebGL failure leaves picture controls usable',async()=>{
+  await fixture(async({root})=>{
+    const orbit=root.querySelector('.dispenser-orbit');assert.equal(orbit.open,false);
+    assert.equal(root.querySelector('.dispenser-model').dataset.modelState,'loading');
+    orbit.open=true;orbit.ontoggle();await tick();await tick();
+    assert.equal(root.querySelector('.dispenser-model').dataset.modelState,'unavailable');
+    assert.equal(root.querySelector('[data-picture-slot="1"]').disabled,false);
+  });
+});

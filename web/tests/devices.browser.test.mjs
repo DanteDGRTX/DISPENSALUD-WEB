@@ -86,19 +86,33 @@ test('four-slot web/API/Firestore sync, event deduplication and account isolatio
     await page.locator('[data-device]').click();await expect(page.locator('#device-slots fieldset')).toHaveCount(4);
     await expect(page.locator('[data-control-slot]')).toHaveCount(4);
     await expect(page.locator('[data-control-slot="1"] .slot-balance')).toContainText('3');
-    await expect(page.locator('.dispenser-model')).toHaveAttribute('data-model-state','ready');
-    const canvas=await page.locator('.dispenser-model canvas').boundingBox();
-    await page.locator('.dispenser-model canvas').click({position:{x:canvas.width*.40,y:canvas.height*.83}});
+    await expect(page.locator('[data-picture-slot]')).toHaveCount(4);
+    await page.locator('[data-picture-slot="1"]').click();
     await expect(page.locator('[data-control-slot="1"]')).toContainText('Última solicitud: Encender');
     await expect(page.locator('[data-control-slot="1"]')).toContainText('equipo informa apagada');
+    await expect(page.locator('[data-picture-led="1"]')).toHaveAttribute('data-output','off');
+    await expect(page.locator('[data-picture-slot="1"]')).toHaveAttribute('data-pending','true');
     await expect(page.getByRole('heading',{name:'Actividad reciente del equipo'})).toBeVisible();
     await expect(page.locator('[data-devices-root]')).toContainText('Acceso detectado');
     await page.screenshot({path:resolve(output,'web-desktop.png'),fullPage:true});
     await page.setViewportSize({width:390,height:844});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'Mobile layout overflows');
+    for(const width of [390,320]){
+      await page.setViewportSize({width,height:844});
+      const boxes=await page.locator('[data-picture-slot]').evaluateAll(buttons=>buttons.map(button=>{const r=button.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};}));
+      assert(boxes.every(box=>box.width>=24&&box.height>=24));
+      for(let i=0;i<boxes.length;i++)for(let j=i+1;j<boxes.length;j++)assert(boxes[i].right<=boxes[j].left||boxes[j].right<=boxes[i].left||boxes[i].bottom<=boxes[j].top||boxes[j].bottom<=boxes[i].top,'Picture controls must not overlap on narrow screens');
+    }
+    await page.setViewportSize({width:390,height:844});
     await page.screenshot({path:resolve(output,'web-mobile.png'),fullPage:true});
     await page.goto(base+'/');await expect(page.locator('.hero-product-img')).toHaveAttribute('src',/pillbox-transparent.png/);
+    const galleryImage=page.locator('[data-gallery-control] img');await expect(galleryImage).toHaveAttribute('src',/pastillero-control.png$/);
+    await galleryImage.scrollIntoViewIfNeeded();await expect.poll(()=>galleryImage.evaluate(image=>image.complete&&image.naturalWidth>0)).toBe(true);
+    await expect(page.locator('[data-gallery-control]')).toHaveAttribute('href','/equipo/');
+    assert(!await page.locator('a[href*="four-slots.svg"],img[src*="four-slots.svg"]').count());
     await page.screenshot({path:resolve(output,'home-mobile.png'),fullPage:true});
+    await page.locator('[data-gallery-control]').click();await expect(page).toHaveURL(base+'/equipo/');
+    await expect(page.locator('[data-picture-slot]')).toHaveCount(4);
     assert.deepEqual(errors,[]);
     await writeFile(resolve(output,'integration-result.json'),JSON.stringify({passed:true,environment:'local Auth/Firestore emulators',physicalHardwareTested:false,productionChanged:false,eventDeduplication:true,stockAfterDuplicate:4,manualDoseEventsUnchanged:true,mobileWidth:390},null,2));
   }finally{await browser?.close();await stopOwned(django);await Promise.all(apps.map(app=>deleteApp(app)));}

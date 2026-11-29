@@ -1,6 +1,7 @@
 // Device data is separate from manually confirmed doseEvents.
 import {dateInput,epochDay} from './contract.js';
 import {mountDeviceControl} from './device-control.js';
+import {devicePicture} from './device-picture.js';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export function mountDevices(root,user) {
   root.dataset.uid=user.uid;
@@ -40,6 +41,7 @@ export function mountDevices(root,user) {
     root.innerHTML=`<h1>Mi pastillero</h1><p>Cuatro casillas con recordatorios, sensores de acceso y botones para silenciar.</p>
       <p>El retiro es manual. La batería alimenta el equipo; su porcentaje no se mide. Un acceso no confirma una toma.</p>
       <p role="status" aria-live="polite"></p><button id="device-refresh" type="button" class="secondary">Actualizar datos</button><div id="device-secret" class="message" hidden></div>
+      ${d?'':`<section class="device-unlinked-preview" aria-label="Tu dispensador aún sin vincular">${devicePicture()}</section>`}
       <details class="surface device-linking" ${d?'':'open'}><summary>Vincular o unirse a un pastillero</summary><div class="stack"><form id="device-create"><label>Nombre del equipo<input name="name" required maxlength="60" placeholder="Pastillero de casa"></label><button>Vincular nuevo equipo</button></form>
       <form id="device-join"><label>Invitación familiar<input name="invitation" required autocomplete="off"></label><button>Unirme</button></form></div></details>
       <div id="device-list" class="stack"></div>

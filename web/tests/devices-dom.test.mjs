@@ -55,3 +55,13 @@ test('closing the device workspace removes its credentials and form handlers',as
     controller.close();assert.equal(root.textContent,'');assert.equal(root.onclick,null);assert.equal(root.onsubmit,null);
   });
 });
+
+test('an unlinked pillbox shows the exact product picture with four disabled controls and no invented connection',async()=>{
+  await fixture(async({root,requests})=>{
+    assert.equal(root.querySelectorAll('[data-picture-slot]').length,4);
+    assert([...root.querySelectorAll('[data-picture-slot]')].every(button=>button.disabled));
+    assert.match(root.textContent,/Primero vincula o selecciona tu equipo/);
+    assert.equal(root.querySelector('.dispenser-picture').dataset.pictureState,'unlinked');
+    assert(!requests.some(r=>r.url.includes('/commands/')));
+  },async()=>({ok:true,json:async()=>({devices:[]})}));
+});

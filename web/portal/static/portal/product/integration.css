@@ -16,3 +16,5 @@
   #beneficios .benefit-grid article{grid-column:auto}
   .benefit-profile-icon{margin-bottom:20px}
 }
+
+.integration-gallery img[src$="/pastillero-control.png"]{object-fit:contain;background:#071426}
