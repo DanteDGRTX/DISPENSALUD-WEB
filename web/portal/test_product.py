@@ -11,6 +11,7 @@ class ProductIntegrationTests(TestCase):
         self.assertContains(response, "PillBox")
         self.assertContains(response, 'href="/ingresar/"')
         self.assertContains(response, 'id="galeria"')
+        self.assertContains(response, 'href="/ingresar/" data-gallery-control')
         self.assertNotContains(response, "Datos ficticios")
         self.assertNotContains(response, "Versión de evaluación")
         self.assertNotContains(response, "fonts.googleapis")

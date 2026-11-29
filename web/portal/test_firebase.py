@@ -39,6 +39,7 @@ class FirebaseShellTests(SimpleTestCase):
         response=self.client.get('/')
         self.assertContains(response, 'product/images/pastillero-control.png')
         self.assertNotContains(response, 'four-slots.svg')
+        self.assertContains(response, 'href="/equipo/" data-gallery-control')
         from django.contrib.staticfiles import finders
         from portal.product import GALLERY
         for item in GALLERY:
