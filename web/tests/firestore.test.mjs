@@ -50,15 +50,18 @@ test('server-only reads reject offline cache and recover after reconnect',async(
 
 test('obsolete in-flight snapshots cannot overwrite a refreshed subscription',async()=>{
  const a=await fixture(),b=repo(a.uid),unpack=a.unpack.bind(a),obsolete=[];
- let release,started,hold=true;
+ let release,started,hold=true,retired=false;
  const gate=new Promise(resolve=>release=resolve),decoding=new Promise(resolve=>started=resolve);
  a.unpack=async(kind,snapshot)=>{const rows=await unpack(kind,snapshot);if(kind==='patients'&&hold){hold=false;started();await gate;}return rows;};
  try{
-  a.watch((kind,rows)=>{if(kind==='patients')obsolete.push(rows);},error=>{throw error;});
+  // Updates received before replacing this subscription are legitimate. Only
+  // callbacks after retirement could overwrite the refreshed subscription.
+  a.watch((kind,rows)=>{if(kind==='patients'&&retired)obsolete.push(rows);},error=>{throw error;});
   await decoding;
   const row=(await b.load()).patients[0];await b.save('patients',row.id,{...row.body,notas:'FICTICIO REFRESHED'},row);
   await new Promise((resolve,reject)=>{
    const timeout=setTimeout(()=>reject(Error('Fresh subscription timeout')),10000);
+   retired=true;
    a.watch((kind,rows)=>{if(kind==='patients'&&rows[0]?.body.notas==='FICTICIO REFRESHED'){clearTimeout(timeout);resolve();}},reject);
   });
   release();await new Promise(resolve=>setImmediate(resolve));
