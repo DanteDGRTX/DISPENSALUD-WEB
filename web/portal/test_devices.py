@@ -94,6 +94,18 @@ class DeviceDomainTests(SimpleTestCase):
     def test_stock_never_becomes_negative(self):
         self.assertEqual(domain.stock_after(1, 2), 0)
 
+    def test_hand_estimates_require_one_unit_and_validate_even_unassigned_modes(self):
+        self.slots[0]['stockMode'] = 'HAND_ACCESS'
+        with self.assertRaises(domain.DeviceError):
+            domain.validate_slots(self.slots, self.patients, self.treatments)
+        self.slots[0]['units'] = 1
+        self.assertEqual(domain.validate_slots(self.slots, self.patients, self.treatments)[0]['stockMode'], 'HAND_ACCESS')
+        for invalid in ({}, [], 'UNSUPPORTED'):
+            with self.subTest(invalid=invalid):
+                self.slots[1]['stockMode'] = invalid
+                with self.assertRaises(domain.DeviceError):
+                    domain.validate_slots(self.slots, self.patients, self.treatments)
+
     def test_viewer_cannot_configure(self):
         with self.assertRaises(domain.DeviceError):
             store.permitted({"enabled": True, "members": {"u": "viewer"}}, "u", edit=True)
@@ -138,6 +150,13 @@ class DeviceEventTests(SimpleTestCase):
     def test_sensor_access_does_not_write_manual_dose_events(self):
         store.ingest(self.device_id, self.secret, self.event)
         self.assertFalse(any("/doseEvents/" in p for p in self.db.data))
+
+    def test_scheduled_access_does_not_debit_again_when_hand_mode_is_enabled(self):
+        self.db.data[self.path]['slots'][0]['stockMode'] = 'HAND_ACCESS'
+        saved = store.ingest(self.device_id, self.secret, self.event)
+        self.assertFalse(saved['duplicate'])
+        self.assertEqual(self.db.data[self.path]['slots'][0]['stock'], 10)
+        self.assertFalse(any('/stockLedger/' in path or '/doseEvents/' in path for path in self.db.data))
 
     def test_no_decrement_without_opt_in(self):
         self.db.data[self.path+"/occurrences/"+self.occurrence["id"]]["decrementOnAccess"] = False

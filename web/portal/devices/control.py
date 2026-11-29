@@ -1,11 +1,11 @@
-"""Version 2 hardware control. Clinical occurrences and stock are never written here."""
+"""Version 2 control and opt-in stock estimates; never clinical intake confirmations."""
 import hashlib
 import json
 import re
 import secrets
 from copy import deepcopy
 
-from . import store
+from . import store, hand_stock, stock_alerts
 from .domain import integer, require
 
 PROTOCOL = 2
@@ -88,8 +88,10 @@ def exchange_body(body, now):
     require(set(body) == {"protocol", "firmware", "capabilities", "bootId", "sessionId", "reportSequence", "uptimeMs", "state", "acks", "hardwareEvents"}, "Intercambio de control incompleto.")
     require(type(body["protocol"]) is int and body["protocol"] == PROTOCOL, "Versión de protocolo no admitida.", 409)
     require(isinstance(body["firmware"], str) and re.fullmatch(r"[A-Za-z0-9._-]{1,40}", body["firmware"]), "Versión de firmware inválida.")
-    require(isinstance(body["capabilities"], list) and len(body["capabilities"]) == len(CAPABILITIES)
-            and all(isinstance(v, str) for v in body["capabilities"]) and set(body["capabilities"]) == set(CAPABILITIES), "Capacidades no admitidas.")
+    require(isinstance(body["capabilities"], list) and all(isinstance(v, str) for v in body["capabilities"]), "Capacidades no admitidas.")
+    capabilities = set(body["capabilities"])
+    require(len(body["capabilities"]) == len(capabilities)
+            and set(CAPABILITIES) <= capabilities <= set(CAPABILITIES) | {hand_stock.CAPABILITY}, "Capacidades no admitidas.")
     require(all(isinstance(body[k], str) and BOOT.fullmatch(body[k]) for k in ("bootId", "sessionId")), "Sesión de equipo inválida.")
     require(integer(body["reportSequence"], 1, 2**32 - 1) and integer(body["uptimeMs"], 0, 2**32 - 1), "Secuencia de informe inválida.")
     result = deepcopy(body)
@@ -131,6 +133,7 @@ def status(device_id, uid):
             "reported": control.get("reported"), "desired": control.get("desired", {}), "lastSequence": control.get("nextSequence", 0),
             "commands": [effective(c, now) for c in reversed(control.get("recentCommands", []))],
             "hardwareEvents": list(reversed(control.get("recentHardware", []))),
+            "inventory": hand_stock.inventory(device, control.get("capabilities", [])),
             "pollAfterMs": 5000, "expectedLatencyMs": 25000, "gpioFeedback": "REPORTED_OUTPUT_NOT_PHYSICAL_PROOF"}
 
 
@@ -196,6 +199,11 @@ def exchange(device_id, secret, body):
         # All transactional reads precede writes, including outbox deduplication.
         ack_docs = {a["id"]: device_ref.collection("commands").document(a["id"]).get(transaction=tx).to_dict() for a in message["acks"]}
         hardware_docs = {e["id"]: device_ref.collection("hardwareEvents").document(e["id"]).get(transaction=tx).to_dict() for e in message["hardwareEvents"]}
+        may_debit = any(e['kind'] == 'SENSOR_CHANGED' and e['value'] and e['source'] == 'IDLE'
+                        and not hardware_docs[e['id']]
+                        and device['slots'][e['slot'] - 1].get('stockMode') == 'HAND_ACCESS'
+                        for e in message['hardwareEvents'])
+        alerts = stock_alerts.read(tx, db, device_id, device) if may_debit else []
         new_session = runtime.get("sessionId") != message["sessionId"]
         require(message["sessionId"] not in runtime.get("retiredSessions", []), "Sesión de control retirada.", 409)
         if new_session:
@@ -234,13 +242,18 @@ def exchange(device_id, secret, body):
                 tx.set(device_ref.collection("commands").document(command["id"]), command)
         history = runtime.get("recentHardware", [])
         accepted_events = []
-        for event in message["hardwareEvents"]:
+        stock_changed = False
+        for event in sorted(message["hardwareEvents"], key=lambda entry: entry["sequence"]):
             previous = hardware_docs[event["id"]]
             if previous:
                 require(all(previous.get(k) == value for k, value in event.items()), "Evento de hardware repetido con otro contenido.", 409)
             else:
-                saved = {**event, "receivedAt": now}
+                estimate, ledger = hand_stock.apply(event, device, runtime, message, now)
+                saved = {**event, "receivedAt": now, **estimate}
                 tx.create(device_ref.collection("hardwareEvents").document(event["id"]), saved)
+                if ledger:
+                    tx.create(device_ref.collection("stockLedger").document("hand-" + event["id"]), ledger)
+                    stock_changed = True
                 history.append(saved)
             accepted_events.append(event["id"])
         report_accepted = message["reportSequence"] > runtime.get("reportSequence", 0)
@@ -251,7 +264,10 @@ def exchange(device_id, secret, body):
                                      "reportSequence": message["reportSequence"], "uptimeMs": message["uptimeMs"], "receivedAt": now})
         runtime.update(recentCommands=bounded_recent(recent), recentHardware=history[-24:])
         tx.set(runtime_ref, runtime)
-        if now - (device.get("lastSeen") or 0) >= 60000:
+        if stock_changed:
+            stock_alerts.write(tx, device, alerts, now)
+            tx.update(device_ref, {"slots": device["slots"], "revision": device["revision"] + 1, "lastSeen": now})
+        elif now - (device.get("lastSeen") or 0) >= 60000:
             tx.update(device_ref, {"lastSeen": now})
         pending = sorted((c for c in recent if c["status"] not in TERMINAL and c["sessionId"] == message["sessionId"]), key=lambda c: c["sequence"])
         return {"schema": PROTOCOL, "serverNow": now, "pollAfterMs": 15000, "sessionId": message["sessionId"],

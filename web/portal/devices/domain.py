@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 LIMA = timezone(timedelta(hours=-5))
 IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}\Z")
 KINDS = {"ALERT", "SILENCED", "ACCESS", "MISSED"}
+STOCK_MODES = {"SCHEDULED_ACCESS", "HAND_ACCESS"}
 
 
 class DeviceError(Exception):
@@ -32,6 +33,8 @@ def validate_slots(slots, patients, treatments):
     result, used = [], set()
     for index, slot in enumerate(slots, 1):
         require(isinstance(slot, dict) and type(slot.get("slot")) is int and slot.get("slot") == index, "Casillas ordenadas de 1 a 4.")
+        if "stockMode" in slot:
+            require(isinstance(slot["stockMode"], str) and slot["stockMode"] in STOCK_MODES, "Modo de inventario inválido.")
         treatment_id = slot.get("treatmentId")
         require(treatment_id is None or isinstance(treatment_id, str), "Tratamiento inválido.")
         if not treatment_id:
@@ -50,9 +53,14 @@ def validate_slots(slots, patients, treatments):
         require(integer(slot.get("threshold"), 0, 10000), "Umbral inválido.")
         require(type(slot.get("decrementOnAccess")) is bool, "Selecciona cómo estimar el stock.")
         require(type(slot.get("recount", False)) is bool, "Recuento inválido.")
+        if "stockMode" in slot:
+            require(slot["stockMode"] != "HAND_ACCESS" or slot["units"] == 1,
+                    "Cada entrada de mano estima una sola unidad.")
         used.add(treatment_id)
         result.append({key: slot[key] for key in ("slot", "treatmentId", "units", "stock", "threshold", "decrementOnAccess")})
         result[-1]["patientId"] = body["patientId"]
+        if "stockMode" in slot:
+            result[-1]["stockMode"] = slot["stockMode"]
     return result
 
 

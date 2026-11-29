@@ -133,6 +133,7 @@ def read(device_id, uid):
 
 def configure(device_id, uid, body):
     from google.cloud import firestore
+    from . import stock_alerts
     db = client()
     device_ref = ref(db, device_id)
     old = device_ref.get().to_dict()
@@ -163,10 +164,19 @@ def configure(device_id, uid, body):
         validate_slots(slots, fresh_patients, fresh_treatments)
         for i, slot in enumerate(slots):
             previous = current["slots"][i]
+            # Older clients do not send this additive field; preserve the family's policy.
+            slot["stockMode"] = body["slots"][i].get("stockMode", previous.get("stockMode", "SCHEDULED_ACCESS"))
+            require(slot["stockMode"] != "HAND_ACCESS" or slot["units"] == 1,
+                    "Cada entrada de mano estima una sola unidad.")
             recounted = (slot["stock"] != previous["stock"] or slot["treatmentId"] != previous["treatmentId"]
-                         or body["slots"][i].get("recount") is True)
+                         or body["slots"][i].get("recount") is True
+                         or slot["stockMode"] != previous.get("stockMode", "SCHEDULED_ACCESS")
+                         or slot["decrementOnAccess"] != previous["decrementOnAccess"])
             slot["stockSetAt"] = now_ms() if recounted else previous.get("stockSetAt", 0)
         changes = {"slots": slots, "revision": current["revision"] + 1}
+        updated = {**current, **changes}
+        alerts = stock_alerts.read(tx, db, device_id, updated)
+        stock_alerts.write(tx, updated, alerts, now_ms())
         tx.update(device_ref, changes)
         tx.set(device_ref.collection("stockLedger").document(secrets.token_hex(16)),
                {"kind": "CAREGIVER_CORRECTION", "by": uid, "before": current["slots"],
@@ -244,7 +254,8 @@ def ingest(device_id, secret, event):
                                   if event["kind"] == "ACCESS" and validated["observedAt"] is not None else None,
                           "meaning": "ACCESS_DETECTED" if event["kind"] == "ACCESS" else event["kind"]})
         slot = deepcopy(device["slots"][occurrence["slot"] - 1])
-        auto = event["kind"] == "ACCESS" and occurrence.get("decrementOnAccess")
+        auto = (event["kind"] == "ACCESS" and occurrence.get("decrementOnAccess")
+                and slot.get("stockMode", "SCHEDULED_ACCESS") != "HAND_ACCESS")
         known_after_recount = validated["observedAt"] is not None and validated["observedAt"] >= slot.get("stockSetAt", 0)
         validated["stockReviewRequired"] = bool(auto and (not known_after_recount or slot["treatmentId"] != occurrence["treatmentId"]))
         if auto and known_after_recount and slot["treatmentId"] == occurrence["treatmentId"]:

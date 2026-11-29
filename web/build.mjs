@@ -5,6 +5,8 @@ await build({entryPoints: ['frontend/main.js'], bundle: true, format: 'esm', tar
   outfile: 'portal/static/portal/firebase/app.js', legalComments: 'eof'});
 await build({entryPoints:['frontend/inventory/standalone.jsx'],bundle:true,format:'esm',target:['es2022'],minify:true,
   outfile:'portal/static/portal/firebase/inventory-client.js',legalComments:'eof'});
+await build({entryPoints:['frontend/dispenser-3d.js'],bundle:true,format:'esm',target:['es2022'],minify:true,
+  outfile:'portal/static/portal/firebase/dispenser-3d.js',legalComments:'eof'});
 // Reuse the original web panel styles without letting their global rules alter
 // the original landing/header/account layout. No Android screen styles are used.
 const panelSources=['portal/static/portal/vendor/bootstrap.min.css','portal/static/portal/app.css','portal/static/portal/product/panel.css','frontend/inventory/inventory.css','frontend/devices.css'];

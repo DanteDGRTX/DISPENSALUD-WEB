@@ -73,3 +73,17 @@ test('expired commands, stale reports and reminder priority remain visible',asyn
     assert.match(root.textContent,/No se repetirá la prueba anterior/);assert.match(root.textContent,/Tiene prioridad/);
   });
 });
+
+test('per-module inventory remains estimated, flags low stock and firmware pending',async()=>{
+  await fixture(async({root,state,click})=>{
+    state.inventory=[1,2,3,4].map(slot=>({slot,stock:slot-1,threshold:2,decrementOnAccess:true,stockMode:'HAND_ACCESS',lowStock:slot<4,handAccessSupported:false}));
+    await click('refresh');
+    assert.equal(root.querySelectorAll('.slot-balance').length,4);
+    assert.match(root.querySelector('[data-control-slot="1"]').textContent,/0 unidades estimadas/);
+    assert.match(root.textContent,/Quedan pocas pastillas/);assert.match(root.textContent,/actualizar el firmware/);
+    state.hardwareEvents=[{kind:'SENSOR_CHANGED',slot:1,value:true,stockApplied:true,observedAt:Date.now()}];
+    state.commands=[{id:'1'.repeat(32),action:'SET_LED',slot:1,status:'executed',createdAt:1,expiresAt:2}];
+    await click('refresh');assert.match(root.textContent,/Retiro estimado: 1 unidad/);assert.match(root.textContent,/Aplicada por el equipo/);
+    assert.doesNotMatch(root.textContent,/Toma confirmada/);
+  });
+});

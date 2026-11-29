@@ -58,6 +58,25 @@ test('four-slot web/API/Firestore sync, event deduplication and account isolatio
     assert.equal((await json(await request(created.secret,created.id+'/events/','POST',event))).duplicate,true);
     d=await json(await request(a.token,created.id+'/'));assert.equal(d.slots[0].stock,4);
     assert.equal((await getDocsFromServer(manual)).size,before.size);
+    // Explicit API participant: no claim about an actual ESP32 or pill ingestion.
+    const handSlots=d.slots.map(s=>({...s,units:1,threshold:3,stockMode:'HAND_ACCESS'}));
+    d=await json(await request(a.token,created.id+'/','PUT',{revision:d.revision,slots:handSlots}));
+    const report={protocol:2,firmware:'2.1.0-hand-stock',capabilities:['SET_LED','GET_STATUS','LED_TEST','TEST_MODE','HARDWARE_EVENTS','HAND_ACCESS_ESTIMATE'],bootId:'1234567890abcdef',sessionId:'abcdef1234567890',reportSequence:1,uptimeMs:1000,acks:[],hardwareEvents:[],
+      state:{leds:[false,false,false,false],sensors:[false,false,false,false],buttons:[false,false,false,false],reminderActive:[false,false,false,false],ledOrigins:['IDLE','IDLE','IDLE','IDLE'],testModeUntil:null,telemetryError:null}};
+    const hardware=(sequence,value)=>({id:report.bootId+'-'+sequence,bootId:report.bootId,sequence,kind:'SENSOR_CHANGED',slot:1,value,source:'IDLE',observedAt:Date.now(),uptimeMs:1000+sequence});
+    report.hardwareEvents=[hardware(1,false),hardware(2,true)];
+    await json(await request(created.secret,created.id+'/exchange/','POST',report));
+    report.reportSequence=2;
+    await Promise.all([1,2].map(()=>request(created.secret,created.id+'/exchange/','POST',report).then(r=>json(r))));
+    d=await json(await request(a.token,created.id+'/'));assert.equal(d.slots[0].stock,3);
+    // An older client must preserve the family's policy instead of resetting it.
+    const oldSlots=d.slots.map(({stockMode,...s})=>s);
+    d=await json(await request(a.token,created.id+'/','PUT',{revision:d.revision,slots:oldSlots}));
+    assert.equal(d.slots[0].stockMode,'HAND_ACCESS');
+    assert.equal((await getDocsFromServer(manual)).size,before.size);
+    const control=await json(await request(a.token,created.id+'/control/'));
+    assert.equal(control.inventory[0].stock,3);assert(control.inventory[0].handAccessSupported);
+    const alerts=await getDocsFromServer(collection(a.db,'users',a.uid,'alerts'));assert.equal(alerts.size,1);assert.equal(alerts.docs[0].data().body.tipo,'STOCK_BAJO');
     browser=await chromium.launch(browserOptions());const page=await browser.newPage({viewport:{width:1440,height:1000}});
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     await page.goto(base+'/ingresar/');await page.getByLabel('Correo electrónico',{exact:true}).fill(a.email);
@@ -65,13 +84,20 @@ test('four-slot web/API/Firestore sync, event deduplication and account isolatio
     await expect(page.getByRole('heading',{name:'Cuidar empieza aquí.',exact:true})).toBeVisible();
     await page.goto(base+'/equipo/');
     await page.locator('[data-device]').click();await expect(page.locator('#device-slots fieldset')).toHaveCount(4);
+    await expect(page.locator('[data-control-slot]')).toHaveCount(4);
+    await expect(page.locator('[data-control-slot="1"] .slot-balance')).toContainText('3');
+    await expect(page.locator('.dispenser-model')).toHaveAttribute('data-model-state','ready');
+    const canvas=await page.locator('.dispenser-model canvas').boundingBox();
+    await page.mouse.click(canvas.x+canvas.width*.40,canvas.y+canvas.height*.83);
+    await expect(page.locator('[data-control-slot="1"]')).toContainText('Última solicitud: Encender');
+    await expect(page.locator('[data-control-slot="1"]')).toContainText('equipo informa apagada');
     await expect(page.getByRole('heading',{name:'Actividad reciente del equipo'})).toBeVisible();
     await expect(page.locator('[data-devices-root]')).toContainText('Acceso detectado');
     await page.screenshot({path:resolve(output,'web-desktop.png'),fullPage:true});
     await page.setViewportSize({width:390,height:844});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'Mobile layout overflows');
     await page.screenshot({path:resolve(output,'web-mobile.png'),fullPage:true});
-    await page.goto(base+'/');await expect(page.locator('.hero-product-img')).toHaveAttribute('src',/four-slots.svg/);
+    await page.goto(base+'/');await expect(page.locator('.hero-product-img')).toHaveAttribute('src',/pillbox-transparent.png/);
     await page.screenshot({path:resolve(output,'home-mobile.png'),fullPage:true});
     assert.deepEqual(errors,[]);
     await writeFile(resolve(output,'integration-result.json'),JSON.stringify({passed:true,environment:'local Auth/Firestore emulators',physicalHardwareTested:false,productionChanged:false,eventDeduplication:true,stockAfterDuplicate:4,manualDoseEventsUnchanged:true,mobileWidth:390},null,2));

@@ -10,7 +10,7 @@ class DeviceControlTests(SimpleTestCase):
     def setUp(self):
         self.device_id, self.secret = 'c' * 24, 'fictitious-device-secret-for-control-tests'
         self.path = 'pillboxes/' + self.device_id
-        self.db = Database({self.path: {'name': 'Fictitious hardware', 'enabled': True,
+        self.db = Database({self.path: {'name': 'Fictitious hardware', 'enabled': True, 'ownerUid':'owner',
             'credentialHash': hashlib.sha256(self.secret.encode()).hexdigest(),
             'members': {'owner': 'owner', 'carer': 'caregiver', 'reader': 'viewer'},
             'slots': [{'stock': 5} for _ in range(4)], 'lastSeen': None}})
@@ -29,6 +29,67 @@ class DeviceControlTests(SimpleTestCase):
     def exchange(self, **changes):
         self.message.update(changes)
         return control.exchange(self.device_id, self.secret, self.message)
+
+    def enable_hand_stock(self):
+        self.db.data[self.path]['revision'] = 1
+        self.db.data[self.path]['slots'] = [dict(slot=i, stock=5, stockSetAt=1000000,
+            threshold=3, treatmentId='t'+str(i), patientId='p1', units=1,
+            decrementOnAccess=True, stockMode='HAND_ACCESS') for i in range(1,5)]
+        self.message['capabilities'] = control.CAPABILITIES + ['HAND_ACCESS_ESTIMATE']
+
+    def hand(self, sequence, value, **changes):
+        return {'id':self.message['bootId']+'-'+str(sequence), 'bootId':self.message['bootId'],
+                'sequence':sequence, 'kind':'SENSOR_CHANGED', 'slot':1, 'value':value,
+                'source':'IDLE', 'observedAt':self.now-100, 'uptimeMs':1000+sequence, **changes}
+
+    def test_each_armed_hand_entry_estimates_one_unit_and_retries_do_not_duplicate(self):
+        self.enable_hand_stock()
+        events = [self.hand(1,False),self.hand(2,True)]
+        self.exchange(hardwareEvents=events)
+        self.exchange(reportSequence=2,hardwareEvents=events)
+        self.assertEqual(self.db.data[self.path]['slots'][0]['stock'],4)
+        self.assertEqual(len([p for p in self.db.data if '/stockLedger/' in p]),1)
+        self.exchange(reportSequence=3,hardwareEvents=[self.hand(3,False),self.hand(4,True)])
+        state = control.status(self.device_id,'reader')
+        self.assertEqual(state['inventory'][0]['stock'],3)
+        self.assertTrue(state['inventory'][0]['lowStock'])
+        self.assertTrue(state['inventory'][0]['handAccessSupported'])
+        alerts = [doc for path,doc in self.db.data.items() if '/alerts/' in path]
+        self.assertEqual(len(alerts),1)
+        self.assertEqual(alerts[0]['body']['tipo'],'STOCK_BAJO')
+        self.assertEqual(alerts[0]['ownerUid'],'owner')
+        self.assertFalse(any('/doseEvents/' in p for p in self.db.data))
+
+    def test_held_hand_at_boot_does_not_estimate_a_new_withdrawal(self):
+        self.enable_hand_stock()
+        self.exchange(hardwareEvents=[self.hand(1,True)])
+        self.assertEqual(self.db.data[self.path]['slots'][0]['stock'],5)
+        self.assertTrue(control.status(self.device_id,'owner')['hardwareEvents'][0]['stockReviewRequired'])
+
+    def test_hand_events_from_tests_unknown_time_or_before_restock_do_not_change_stock(self):
+        for changes in ({'source':'TEST'},{'observedAt':None},{'observedAt':500000}):
+            with self.subTest(changes=changes):
+                self.enable_hand_stock()
+                self.db.data.pop(self.path+'/runtime/control',None)
+                for name in [p for p in self.db.data if '/hardwareEvents/' in p]:self.db.data.pop(name)
+                self.message.update(reportSequence=1,acks=[])
+                self.exchange(hardwareEvents=[self.hand(1,False),self.hand(2,True,**changes)])
+                self.assertEqual(self.db.data[self.path]['slots'][0]['stock'],5)
+
+    def test_legacy_firmware_and_out_of_order_hand_events_cannot_debit_new_inventory(self):
+        self.enable_hand_stock()
+        self.exchange(hardwareEvents=[self.hand(5,False)])
+        self.exchange(reportSequence=2,hardwareEvents=[self.hand(4,True)])
+        self.assertEqual(self.db.data[self.path]['slots'][0]['stock'],5)
+        self.message['capabilities'] = control.CAPABILITIES.copy()
+        self.exchange(reportSequence=3,hardwareEvents=[self.hand(6,True)])
+        self.assertEqual(self.db.data[self.path]['slots'][0]['stock'],5)
+
+    def test_hand_inventory_never_becomes_negative_and_other_slots_are_preserved(self):
+        self.enable_hand_stock()
+        self.db.data[self.path]['slots'][0]['stock']=1
+        self.exchange(hardwareEvents=[self.hand(1,False),self.hand(2,True),self.hand(3,False),self.hand(4,True)])
+        self.assertEqual([s['stock'] for s in self.db.data[self.path]['slots']],[0,5,5,5])
 
     def command(self, **changes):
         self.now += 300

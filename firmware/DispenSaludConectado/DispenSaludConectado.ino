@@ -311,10 +311,10 @@ void networkTask(void *) {
     if(waitingReport&&xQueueReceive(controlReports,&report,0)==pdTRUE) {
       JsonDocument doc;bool valid=!deserializeJson(doc,*report);delete report;waitingReport=false;
       if(valid) {
-        doc["protocol"]=2;doc["firmware"]="2.0.0-control";doc["bootId"]=bootId;doc["sessionId"]=sessionId;
+        doc["protocol"]=2;doc["firmware"]="2.1.0-hand-stock";doc["bootId"]=bootId;doc["sessionId"]=sessionId;
         doc["reportSequence"]=++reportSequence;doc["uptimeMs"]=millis();
         auto capabilities=doc["capabilities"].to<JsonArray>();
-        for(const char *cap:{"SET_LED","GET_STATUS","LED_TEST","TEST_MODE","HARDWARE_EVENTS"})capabilities.add(cap);
+        for(const char *cap:{"SET_LED","GET_STATUS","LED_TEST","TEST_MODE","HARDWARE_EVENTS","HAND_ACCESS_ESTIMATE"})capabilities.add(cap);
         if(reportSequence==1)doc["acks"].to<JsonArray>();
         String payload,response;serializeJson(doc,payload);int status=https(config,"exchange/",&payload,response);lastHttp.store(status);
         JsonDocument check;
@@ -405,7 +405,8 @@ void sensorsAndAlerts() {
   PlanRow *active[4]={};
   bool low[4];xSemaphoreTake(configLock,portMAX_DELAY);for(uint8_t i=0;i<4;i++)low[i]=cfg.activeLow[i];xSemaphoreGive(configLock);
   for(uint8_t i=0;i<4;i++){
-    if(sensors[i].update(digitalRead(SENSOR_PINS[i])==HIGH,now))recordHardware(HW_SENSOR,i+1,sensors[i].value()!=low[i],ORIGIN_IDLE);
+    if(sensors[i].update(digitalRead(SENSOR_PINS[i])==HIGH,now))recordHardware(HW_SENSOR,i+1,sensors[i].value()!=low[i],
+      remoteControl.testing(now)||remoteControl.origin(i,now)==ORIGIN_TEST?ORIGIN_TEST:ORIGIN_IDLE);
     buttons[i].update(digitalRead(BUTTON_PINS[i])==LOW,now);
   }
   if(storageHealthy)for(uint16_t i=0;i<disk.count;i++){

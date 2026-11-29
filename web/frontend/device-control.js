@@ -5,12 +5,26 @@ const results={OK:'Confirmada',REMINDER_ACTIVE:'Hay un recordatorio activo. Tien
 const actions={SET_LED:'Cambiar luz',GET_STATUS:'Consultar estado',LED_TEST:'Prueba breve de luces',TEST_MODE:'Modo de prueba de botones'};
 const hardware={BUTTON_PRESSED:'Botón pulsado',SENSOR_CHANGED:'Sensor de acceso',LED_CHANGED:'Cambio de luz informado',MODE_CHANGED:'Modo de prueba',HARDWARE_ERROR:'Error de hardware'};
 
-export function mountDeviceControl(root,user){
-  let alive=true,busy=false,selected='',data=null,notice='',failure='',draft=null,ticket=0,localCommandId='';
+export function mountDeviceControl(root,user,options={}){
+  let alive=true,busy=false,selected=options.deviceId||'',data=null,notice='',failure='',draft=null,ticket=0,localCommandId='',model=null,modelLoading=false;
   const requests=new Set();
   root.dataset.uid=user.uid;
-  root.innerHTML='<h1>Control del dispensador</h1><p><a href="/equipo/">← Volver a Mi pastillero</a></p><button type="button" class="secondary" data-control-action="reload-list">Volver a consultar equipos</button><div data-control-list></div><p role="status">Buscando tus equipos…</p><div data-control-panel></div>';
+  root.innerHTML=(options.deviceId?'':'<h1>Control del dispensador</h1><p><a href="/equipo/">← Volver a Mi pastillero</a></p><button type="button" class="secondary" data-control-action="reload-list">Volver a consultar equipos</button><div data-control-list></div>')+'<p role="status" aria-live="polite">Consultando el equipo…</p><figure class="dispenser-stage"><div class="dispenser-model" data-model-state="loading"></div><figcaption>Tu pastillero · Cuatro compartimentos<br><span>Pulsa los botones del modelo o usa los controles de abajo. Arrastra horizontalmente para girarlo.</span><p class="model-fallback">Cargando vista 3D. Los botones de abajo funcionan también sin gráficos 3D.</p></figcaption></figure><div data-control-panel></div>';
   const message=root.querySelector('[role=status]'),panel=root.querySelector('[data-control-panel]');
+  const modelHost=root.querySelector('.dispenser-model');
+  function updateModel(){
+    if(!data||!alive)return;
+    const enabled=!busy&&data.protocol===2&&data.capabilities.includes('SET_LED')&&['owner','caregiver'].includes(data.role);
+    if(model){model.update({enabled,leds:data.reported?.leds});return;}
+    if(modelLoading)return;modelLoading=true;
+    import('/static/portal/firebase/dispenser-3d.js').then(module=>{
+      if(!alive)return;
+      model=module.createDispenserModel(modelHost,slot=>{
+        const action=data?.reported?.leds[slot-1]?'off':'on';
+        root.querySelector(`[data-control-action="${action}"][data-slot="${slot}"]`)?.click();
+      });updateModel();
+    }).catch(()=>{if(alive){modelHost.dataset.modelState='unavailable';root.querySelector('.model-fallback').textContent='La vista 3D no está disponible en este navegador. Puedes usar los cuatro controles de abajo.';}});
+  }
   async function api(path,method='GET',body){
     if(!alive||!root.isConnected)throw Error('La sesión cambió.');
     const controller=new AbortController();requests.add(controller);
@@ -30,6 +44,7 @@ export function mountDeviceControl(root,user){
     if(!alive)return;
     message.textContent=failure||notice;
     if(!data)return;
+    updateModel();
     const supported=data.protocol===2&&data.capabilities.includes('SET_LED'),edit=data.role==='owner'||data.role==='caregiver';
     const connected=data.connection.status==='online'&&!failure,reported=data.reported;
     const connection=failure?'No se puede actualizar la conexión':({online:'Conectado · Comunicación reciente',offline:'Sin conexión reciente',unknown:'Estado desconocido'})[data.connection.status];
@@ -47,7 +62,11 @@ export function mountDeviceControl(root,user){
         const index=slot-1,desired=data.desired[String(slot)],command=desired?data.commands.find(c=>c.id===desired.commandId):null;
         const output=reported?reported.leds[index]? 'El equipo informa encendida':'El equipo informa apagada':'Sin datos del equipo';
         const sensor=reported?.sensors[index],button=reported?.buttons[index];
-        return `<section class="surface control-slot" data-control-slot="${slot}"><h2>Compartimento ${slot}</h2>
+        const stock=data.inventory?.find(item=>item.slot===slot),assignment=options.assignments?.find(item=>item.slot===slot);
+        return `<section class="surface control-slot" data-control-slot="${slot}"><h2><span class="slot-number">${slot}</span> Compartimento ${slot}</h2>
+          <p class="slot-medication">${esc(assignment?.medication||'Sin medicamento asignado')}</p>
+          ${stock?`<p class="slot-balance"><strong>${stock.stock}</strong> unidades estimadas</p>${stock.lowStock?'<p class="message stock-warning" role="alert">Quedan pocas pastillas. Pide a tu familiar que reponga este compartimento.</p>':''}
+          <p class="fine">${stock.decrementOnAccess?(stock.stockMode==='HAND_ACCESS'?(stock.handAccessSupported?'Se estima una unidad retirada por cada nueva entrada de mano.':'Pendiente: Luis debe actualizar el firmware para estimar las entradas de mano.'):'Descuento estimado asociado al recordatorio. No cuenta todos los accesos.'):'Saldo manual. El descuento automático está desactivado.'}</p>`:'<p class="fine">El inventario de este equipo todavía no está disponible.</p>'}
           <p class="control-output">Luz: <strong>${esc(output)}</strong></p>
           <p>Sensor: ${sensor===null||sensor===undefined?'Sin datos':sensor?'Acceso detectado':'Sin acceso detectado'}</p>
           <p>Botón: ${button===null||button===undefined?'Sin datos':button?'Pulsado':'Libre'}</p>
@@ -67,7 +86,7 @@ export function mountDeviceControl(root,user){
         <p>El estado informado confirma la salida que aplicó el programa. Luis debe observar el montaje para comprobar que el LED físico funciona.</p>
         ${reported?.telemetryError?'<p class="message error">El equipo informó un problema al guardar la actividad de hardware. Revisa su memoria; los recordatorios conservan su función.</p>':''}</details>
       <section class="surface"><h2>Órdenes recientes</h2>${data.commands.slice(0,12).map(c=>`<article class="control-event"><strong>${esc(actions[c.action])}${c.slot?' · Compartimento '+c.slot:''}</strong><p>${esc(statuses[c.status])} · ${esc(time(c.createdAt))}</p>${c.resultCode?`<p>${esc(results[c.resultCode]||'Resultado pendiente de revisión')}</p>`:''}</article>`).join('')||'<p>Aún no hay órdenes.</p>'}</section>
-      <section class="surface"><h2>Actividad física reciente</h2><p>Un botón, una luz o un sensor no confirman una toma de medicamento.</p>${data.hardwareEvents.slice(0,16).map(e=>`<article class="control-event"><strong>${esc(hardware[e.kind])}${e.slot?' · Compartimento '+e.slot:''}</strong><p>${e.value?'Activo':'Inactivo'} · ${esc(time(e.observedAt??e.receivedAt))}${e.observedAt===null?' (hora de recepción)':''}</p></article>`).join('')||'<p>Aún no hay actividad de hardware informada.</p>'}</section>`;
+      <section class="surface"><h2>Actividad física reciente</h2><p>Un botón, una luz o un sensor no confirman una toma de medicamento.</p>${data.hardwareEvents.slice(0,16).map(e=>`<article class="control-event"><strong>${esc(hardware[e.kind])}${e.slot?' · Compartimento '+e.slot:''}</strong><p>${e.value?'Activo':'Inactivo'} · ${esc(time(e.observedAt??e.receivedAt))}${e.observedAt===null?' (hora de recepción)':''}</p>${e.stockApplied?'<p>Retiro estimado: 1 unidad. La toma se confirma por separado.</p>':''}${e.stockReviewRequired?'<p class="message">Revisa el saldo: este acceso no pudo descontarse de forma segura.</p>':''}</article>`).join('')||'<p>Aún no hay actividad de hardware informada.</p>'}</section>`;
     panel.querySelectorAll('button').forEach(button=>{button.disabled=button.disabled||busy;});
     if(focusAction){const target=[...panel.querySelectorAll('button')].find(b=>b.dataset.controlAction===focusAction&&b.dataset.slot===focusSlot);target?.focus({preventScroll:true});}
   }
@@ -108,6 +127,7 @@ export function mountDeviceControl(root,user){
   };
   async function start(){
     try{
+      if(options.deviceId){await refresh();draw();return;}
       const {devices}=await api('');if(!alive)return;
       root.querySelector('[data-control-list]').innerHTML=devices.map(d=>`<button type="button" class="secondary" data-control-device="${esc(d.id)}">${esc(d.name)}</button>`).join('')||'<p>No tienes un equipo vinculado. Vuelve a Mi pastillero para vincularlo.</p>';
       const requested=new URLSearchParams(window.location.search).get('equipo');
@@ -117,7 +137,7 @@ export function mountDeviceControl(root,user){
   }
   const timer=setInterval(async()=>{if(!alive||busy||document.hidden||!selected)return;busy=true;try{await refresh();}catch(error){failure='No pudimos actualizar. '+error.message;}finally{busy=false;draw();}},5000);
   start().catch(()=>{if(alive)message.textContent='No pudimos iniciar el control. Vuelve a consultar tus equipos.';});
-  return {element:root,canLeave:()=>!busy,close(){alive=false;ticket++;clearInterval(timer);for(const controller of requests)controller.abort();root.onclick=null;root.replaceChildren();}};
+  return {element:root,canLeave:()=>!busy,updateAssignments(assignments){options.assignments=assignments;draw();},close(){alive=false;ticket++;clearInterval(timer);model?.dispose();for(const controller of requests)controller.abort();root.onclick=null;root.replaceChildren();}};
 }
 
 export function mountDeviceSummary(root,user){
