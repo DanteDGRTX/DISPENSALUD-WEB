@@ -22,12 +22,14 @@ __pycache__/
 *.pyc
 staticfiles/
 previews/design-correction/
+/previews/
 /previews/design-original-login-desktop.png
 /previews/visual-final/
 # Identidad, datos y artefactos privados: también se revisa el historial antes de publicar.
 *.pem
 *.ppk
 *.key
+*.secret
 *.p12
 *.pfx
 *.jks
@@ -46,3 +48,7 @@ credentials/
 *.apk
 *.aab
 *.tar.gz
+.scannerwork/
+.ruff_cache/
+.coverage
+.coverage.*

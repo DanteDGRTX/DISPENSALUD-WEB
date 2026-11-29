@@ -1,0 +1,43 @@
+name: dispensalud-quality-local
+services:
+  database:
+    image: postgres@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    environment:
+      POSTGRES_DB: sonarqube
+      POSTGRES_USER: sonarqube
+      POSTGRES_PASSWORD: ${SONAR_DB_PASSWORD:?Generate the ignored local environment first}
+    volumes: [sonar_database:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U sonarqube']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  sonarqube:
+    image: sonarqube@sha256:7b2296713a92b8ea0dd7a083a25faadc59376c9a1e6daf2744a89711c54ea1ba
+    depends_on:
+      database:
+        condition: service_healthy
+    ports: ['127.0.0.1:9000:9000']
+    environment:
+      SONAR_JDBC_URL: jdbc:postgresql://database:5432/sonarqube
+      SONAR_JDBC_USERNAME: sonarqube
+      SONAR_JDBC_PASSWORD: ${SONAR_DB_PASSWORD}
+    volumes: [sonar_data:/opt/sonarqube/data, sonar_extensions:/opt/sonarqube/extensions, sonar_logs:/opt/sonarqube/logs]
+    ulimits:
+      nofile: {soft: 131072, hard: 131072}
+      nproc: 8192
+  jenkins:
+    build:
+      context: .
+      dockerfile: jenkins.Dockerfile
+    ports: ['127.0.0.1:8080:8080']
+    environment:
+      JAVA_OPTS: -Djenkins.install.runSetupWizard=false
+      JENKINS_LOCAL_PASSWORD: ${JENKINS_LOCAL_PASSWORD:?Generate the ignored local environment first}
+    volumes: [jenkins_home:/var/jenkins_home]
+volumes:
+  sonar_database:
+  sonar_data:
+  sonar_extensions:
+  sonar_logs:
+  jenkins_home:

@@ -14,6 +14,7 @@ from .store import MAX_UPLOAD, PhotoStore, normalize
 PHOTO_ID = re.compile(r"[a-f0-9]{32}\Z")
 
 def endpoint(function):
+    # Header-only Firebase Bearer authorization plus origin validation; no cookie identity.
     @csrf_exempt
     @wraps(function)
     def guarded(request, **kwargs):

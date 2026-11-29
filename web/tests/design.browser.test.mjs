@@ -4,15 +4,18 @@ import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
+import {homedir} from 'node:os';
 import {chromium,expect} from '@playwright/test';
 import {initializeApp,deleteApp} from 'firebase/app';
 import {getAuth,connectAuthEmulator,applyActionCode,signInWithEmailAndPassword,createUserWithEmailAndPassword,sendEmailVerification,reload} from 'firebase/auth';
 import {getFirestore,connectFirestoreEmulator} from 'firebase/firestore';
 import {AccountRepository} from '../frontend/repository.js';
+import {pythonExecutable,browserOptions} from '../../scripts/test-platform.mjs';
+import {stopOwned} from '../../scripts/course-services.mjs';
 
 const base='http://localhost:8002',projectId='demo-dispensalud-web';
 const email=`ficticio-diseno-${crypto.randomUUID()}@example.test`,password='Emulador-diseno-2026';
-const output=resolve('../previews/design-correction');
+const output=resolve(homedir(),'.codex/artifacts/dispensalud-design-correction');
 let server,browser,context,page,nodeApp,auth,repo,patient,treatment,logs='';
 async function ready(){await expect(page.locator('#app')).toHaveAttribute('aria-busy','false');}
 async function route(path){await page.goto(base+path);await ready();}
@@ -28,18 +31,18 @@ before(async()=>{
   assert(process.env.FIRESTORE_EMULATOR_HOST,'Run with npm run test:browser (emulators only).');
   await mkdir(output,{recursive:true});await mkdir('build',{recursive:true});
   try{await fetch(base+'/salud/');throw Error('Port 8002 is already occupied; leave that service untouched.');}catch(error){if(!error.cause)throw error;}
-  server=spawn(resolve('.venv/Scripts/python.exe'),['manage.py','runserver','127.0.0.1:8002','--noreload'],{cwd:process.cwd(),env:{...process.env,DJANGO_DEBUG:'1',DISPENSALUD_FIREBASE_EMULATORS:'1'},windowsHide:true});
+  server=spawn(pythonExecutable(),['manage.py','runserver','127.0.0.1:8002','--noreload'],{cwd:process.cwd(),env:{...process.env,DJANGO_DEBUG:'1',DISPENSALUD_FIREBASE_EMULATORS:'1',DJANGO_DATA_DIR:resolve('build/design-browser-state')},windowsHide:true});
   server.stdout.on('data',chunk=>logs+=chunk);server.stderr.on('data',chunk=>logs+=chunk);
   let started=false;
   for(let attempt=0;attempt<100;attempt++){try{const response=await fetch(base+'/salud/');if(response.ok){started=true;break;}}catch{}await new Promise(resolve=>setTimeout(resolve,100));}
   assert(started,'Temporary Django server did not start: '+logs);
-  browser=await chromium.launch({headless:true,executablePath:process.env.DISPENSALUD_BROWSER??'C:/Program Files/BraveSoftware/Brave-Browser/Application/brave.exe'});
+  browser=await chromium.launch(browserOptions());
   context=await browser.newContext({viewport:{width:1440,height:1000},deviceScaleFactor:1});page=await context.newPage();
   nodeApp=initializeApp({projectId,apiKey:'demo-key'},'design-browser-client');auth=getAuth(nodeApp);connectAuthEmulator(auth,'http://127.0.0.1:9098',{disableWarnings:true});
 }, {timeout:30000});
 after(async()=>{
   await browser?.close();await deleteApp(nodeApp).catch(()=>{});
-  if(server?.pid){await new Promise(resolve=>{const kill=spawn('taskkill.exe',['/PID',String(server.pid),'/T','/F'],{windowsHide:true});kill.on('exit',resolve);});}
+  await stopOwned(server);
   await writeFile('build/design-browser-server.log',logs);
 });
 
@@ -116,7 +119,7 @@ test('web responsive navigation, alerts, profile resources and history filters r
       await route(path);
       if(size==='mobile')await expect(page.locator('.workspace-menu')).toBeVisible();
       const layout=await page.evaluate(()=>({width:document.documentElement.scrollWidth,viewport:innerWidth,broken:[...document.images].filter(i=>i.complete&&!i.naturalWidth).length,fixedBottom:[...document.querySelectorAll('nav')].some(nav=>getComputedStyle(nav).position==='fixed'&&getComputedStyle(nav).bottom==='0px')}));
-      assert(layout.width<=layout.viewport,path+' horizontal overflow');assert.equal(layout.broken,0);assert.equal(layout.fixedBottom,false);
+      assert(layout.width<=layout.viewport,path+' horizontal overflow: '+JSON.stringify(layout));assert.equal(layout.broken,0);assert.equal(layout.fixedBottom,false);
       if(size==='mobile')await screenshot('firebase-'+path.split('/')[1]+'-mobile');
     }
     if(size==='mobile'){
@@ -138,7 +141,7 @@ test('web responsive navigation, alerts, profile resources and history filters r
   await screenshot('firebase-history-desktop');
   await route('/perfil/');await page.locator('input[name="profile"][value="Usuario"]').check();await page.getByRole('button',{name:'Guardar perfil',exact:true}).click();
   await expect(page.locator('.account-role')).toHaveText('Usuario');
-  await route('/equipo/');await expect(page.getByRole('heading',{name:'Sin dispositivo vinculado',exact:true})).toBeVisible();await screenshot('firebase-device-desktop');
+  await route('/equipo/');await expect(page.getByRole('heading',{name:'Mi pastillero',exact:true})).toBeVisible();await screenshot('firebase-device-desktop');
 });
 
 test('logout, password recovery and a second UID do not recover the previous account data',{timeout:60000},async()=>{

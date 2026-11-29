@@ -1,0 +1,6 @@
+<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0">
+  <proxies>
+    <proxy><id>ci-http</id><active>true</active><protocol>http</protocol><host>outbound-proxy</host><port>3128</port><nonProxyHosts>localhost|127.*|ci-gateway</nonProxyHosts></proxy>
+    <proxy><id>ci-https</id><active>true</active><protocol>https</protocol><host>outbound-proxy</host><port>3128</port><nonProxyHosts>localhost|127.*|ci-gateway</nonProxyHosts></proxy>
+  </proxies>
+</settings>

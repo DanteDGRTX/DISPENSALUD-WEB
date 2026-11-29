@@ -40,9 +40,11 @@ export function limaInstant(iso, time) { epochDay(iso); ensure(/^([01]\d|2[0-3])
 export const formatInstant = millis => new Intl.DateTimeFormat('es-PE', {timeZone:'America/Lima', dateStyle:'medium', timeStyle:'short'}).format(millis);
 export const timeInput = millis => new Intl.DateTimeFormat('en-GB',{timeZone:'America/Lima',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(millis);
 export const sha256 = async text => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text))), b=>b.toString(16).padStart(2,'0')).join('');
-export const planKey = t => sha256(['v1',t.id,t.body.patientId,t.body.scheduleRevision ?? 0,t.body.fechaInicio,t.body.fechaFin ?? '',t.body.activo,[...t.body.horarios].sort().join(',')].join('|'));
+// HH:mm is validated above; explicit code-point order preserves Android SHA-256 identities.
+function compareTime(a,b) { if(a===b)return 0; return a<b ? -1 : 1; }
+export const planKey = t => sha256(['v1',t.id,t.body.patientId,t.body.scheduleRevision ?? 0,t.body.fechaInicio,t.body.fechaFin ?? '',t.body.activo,[...t.body.horarios].sort(compareTime).join(',')].join('|'));
 export const eventId = async (id, at, key) => 'dose-' + await sha256(`v1|${id}|${at}|${key}`);
-export const sameSchedule = (a,b) => a.patientId === b.patientId && [...a.horarios].sort().join() === [...b.horarios].sort().join() && a.fechaInicio === b.fechaInicio && a.fechaFin === b.fechaFin && a.activo === b.activo;
+export const sameSchedule = (a,b) => a.patientId === b.patientId && [...a.horarios].sort(compareTime).join() === [...b.horarios].sort(compareTime).join() && a.fechaInicio === b.fechaInicio && a.fechaFin === b.fechaFin && a.activo === b.activo;
 export function editedTreatment(old, body) { return {...body, scheduleRevision:(old.scheduleRevision ?? 0) + (sameSchedule(old,body) ? 0 : 1)}; }
 export function manualBody(old, takenAt, omitted, now) {
   ensure(!old.deleted && old.body.estado === 'PENDING', 'Esta dosis cambió o ya tiene un resultado. Actualiza antes de registrar.');
@@ -66,7 +68,7 @@ export async function planChanges(t, doses, now) {
     const losers=group.some(d=>d.body.origin!=='GENERATED' || d.body.estado!=='PENDING') ? pending : pending.slice(1);
     losers.forEach(retire);
   }
-  for (let date=Math.max(b.fechaInicio,limaDay(now)); date<=Math.min(b.fechaFin??limaDay(end),limaDay(end)); date++) for (const time of [...b.horarios].sort()) {
+  for (let date=Math.max(b.fechaInicio,limaDay(now)); date<=Math.min(b.fechaFin??limaDay(end),limaDay(end)); date++) for (const time of [...b.horarios].sort(compareTime)) {
     const at=limaInstant(dateInput(date),time); if (at<now || at>=end) continue;
     const id=await eventId(t.id,at,key);
     if(rows.some(d=>d.id===id)) continue;

@@ -1,0 +1,4 @@
+target-version = "py313"
+# Syntax, invalid control flow and undefined names; Sonar performs broader analysis.
+lint.select = ["E9", "F63", "F7", "F82"]
+extend-exclude = [".venv", "node_modules", "build", "target"]

@@ -1,0 +1,9 @@
+*
+!Dockerfile
+!requirements.txt
+!requirements-ci.txt
+!Dockerfile.proxy
+!squid.conf
+!maven-settings.xml
+!entrypoint.sh
+!check_runtime.py

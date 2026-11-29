@@ -48,8 +48,8 @@ def public_key(kid):
         raise PhotoError("authentication", "Token no válido.", 401)
     return x509.load_pem_x509_certificate(value.encode()).public_key()
 
-def authenticate(request):
-    if request.GET:
+def authenticate(request, *, allow_query=False):
+    if request.GET and not allow_query:
         raise PhotoError("query", "No se admiten parámetros en esta API.")
     header = request.headers.get("Authorization", "")
     if not header.startswith("Bearer ") or len(header) > 8192:

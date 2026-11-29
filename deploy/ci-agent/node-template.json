@@ -1,0 +1,8 @@
+{
+  "name": "dispensalud-ci",
+  "numExecutors": 1,
+  "remoteFS": "/home/jenkins/agent",
+  "labelString": "dispensalud-ci",
+  "mode": "EXCLUSIVE",
+  "launcher": "inbound-websocket"
+}

@@ -27,6 +27,16 @@ test('revisions reject stale concurrent edits and tombstones never resurrect',as
 test('generation is idempotent across clients with Android-compatible identities',async()=>{const a=await fixture(),snap=await a.load(),t=snap.treatments[0],now=Date.now();const changes=await a.reconcile(t,snap.doseEvents,now);assert(changes>=13&&changes<=14);const second=repo(a.uid),fresh=await second.load();assert.equal(await second.reconcile(fresh.treatments[0],fresh.doseEvents,now),0);assert.equal(new Set(fresh.doseEvents.map(d=>d.id)).size,changes);await assert.rejects(()=>second.reconcile(t,[],now),e=>e.code==='conflict');});
 test('schedule edit and deactivate preserve unaffected identities and confirmed history',async()=>{const a=await fixture();let s=await a.load();await a.reconcile(s.treatments[0],s.doseEvents);s=await a.load();const oldIds=s.doseEvents.filter(d=>d.body.fechaHoraProgramada%86400000===17*3600000).map(d=>d.id);const t=s.treatments[0];await a.save('treatments',t.id,{...t.body,horarios:['12:00','18:00']},t);s=await a.load();assert.equal(s.treatments[0].body.scheduleRevision,1);await a.reconcile(s.treatments[0],s.doseEvents);s=await a.load();for(const id of oldIds)assert.equal(s.doseEvents.find(d=>d.id===id).deleted,false);const current=s.treatments[0];await a.save('treatments',current.id,{...current.body,activo:false},current);s=await a.load();await a.reconcile(s.treatments[0],s.doseEvents);s=await a.load();assert(s.doseEvents.every(d=>d.deleted));});
 test('manual record is confirmed once, provenance survives, no future or reversion',async()=>{const a=await fixture();let s=await a.load();const at=Date.now()-3600000;const body={patientId:'patient-1',treatmentId:'treatment-1',fechaHoraProgramada:at,fechaHoraReal:null,estado:'PENDING'};await a.save('doseEvents','legacy-1',body);s=await a.load();const d=s.doseEvents[0],t=s.treatments[0];await a.recordManual(d,t,s.doseEvents,at+1000,false,Date.now()-1000);s=await a.load();assert.equal(s.doseEvents[0].body.estado,'LATE');assert.equal(s.doseEvents[0].body.recordSource,'MANUAL');await assert.rejects(()=>a.recordManual(d,t,s.doseEvents,at+2000,false,Date.now()-1000));await assertFails(setDoc(a.ref('doseEvents',d.id),a.envelope('doseEvents',d.id,body,s.doseEvents[0].revision+1)));});
+
+test('manual confirmation tolerates a small client clock lead without changing its timestamp or duplicating the record',async()=>{
+ const a=await fixture(),at=Date.now()-60000;
+ await a.save('doseEvents','clock-case',{patientId:'patient-1',treatmentId:'treatment-1',fechaHoraProgramada:at,fechaHoraReal:null,estado:'PENDING'});
+ const s=await a.load(),dose=s.doseEvents[0],t=s.treatments[0],recorded=Date.now()+400;
+ await a.recordManual(dose,t,s.doseEvents,at+1000,false,recorded);
+ const fresh=await a.load();assert.equal(fresh.doseEvents.length,1);assert.equal(fresh.doseEvents[0].revision,2);assert.equal(fresh.doseEvents[0].body.recordedAt,recorded);
+ await assert.rejects(a.recordManual(dose,t,s.doseEvents,at+1000,false,recorded),e=>e.code==='conflict');
+ a.close();
+});
 test('rules reject foreign parents, bad schema, fake owner, schedule revision bypass and demo IDs',async()=>{const a=await fixture(),t=(await a.load()).treatments[0];await assertFails(setDoc(a.ref('treatments',t.id),a.envelope('treatments',t.id,{...t.body,horarios:['01:00']},t.revision+1)));const raw={ownerUid:'foreign',id:'x',schemaVersion:1,revision:1,mutationId:crypto.randomUUID(),deleted:false,updatedAt:serverTimestamp(),body:patient('FICTICIO')};await assertFails(setDoc(a.ref('patients','x'),raw));await assert.rejects(()=>a.save('treatments','bad-1',treatment('missing-parent')));await assertFails(setDoc(a.ref('treatments','bad-2'),a.envelope('treatments','bad-2',treatment('missing-parent'),1)));await assert.rejects(()=>a.save('patients','demo-fixture',patient('FICTICIO')));});
 test('alerts read state, presentation profile and session revocation',async()=>{const a=await fixture();await a.save('alerts','alert-1',{patientId:'patient-1',tipo:'DOSIS_OMITIDA',mensaje:'FICTICIO',fecha:Date.now(),leida:false});let s=await a.load(),alert=s.alerts[0];await a.save('alerts',alert.id,{...alert.body,leida:true},alert);await a.save('preferences','presentation',{profile:'Cuidador'});s=await a.load();assert.equal(s.alerts[0].body.leida,true);assert.equal(s.preferences[0].body.profile,'Cuidador');a.close();await assert.rejects(()=>a.load(),e=>e.code==='session-changed');});
 test('server listeners deliver updates and stop on closing the account',async()=>{const a=await fixture(),b=repo(a.uid);let calls=0;await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Listener timeout')),10000);a.watch((kind,rows)=>{if(kind==='patients'&&rows.some(d=>d.body.notas==='FICTICIO LISTENER')){calls++;clearTimeout(timer);resolve();}},reject);b.load().then(s=>b.save('patients','patient-1',{...s.patients[0].body,notas:'FICTICIO LISTENER'},s.patients[0])).catch(reject);});a.close();const s=await b.load();await b.save('patients','patient-1',{...s.patients[0].body,notas:'FICTICIO AFTER CLOSE'},s.patients[0]);await new Promise(r=>setTimeout(r,100));assert.equal(calls,1);});
@@ -36,6 +46,24 @@ test('server-only reads reject offline cache and recover after reconnect',async(
  await assert.rejects(()=>a.load(),e=>e.code==='unavailable');
  await enableNetwork(a.db);const after=await a.load();assert.equal(after.patients.length,before.patients.length);
  assert(!after.patients.some(p=>p.id==='offline-1'));
+});
+
+test('obsolete in-flight snapshots cannot overwrite a refreshed subscription',async()=>{
+ const a=await fixture(),b=repo(a.uid),unpack=a.unpack.bind(a),obsolete=[];
+ let release,started,hold=true;
+ const gate=new Promise(resolve=>release=resolve),decoding=new Promise(resolve=>started=resolve);
+ a.unpack=async(kind,snapshot)=>{const rows=await unpack(kind,snapshot);if(kind==='patients'&&hold){hold=false;started();await gate;}return rows;};
+ try{
+  a.watch((kind,rows)=>{if(kind==='patients')obsolete.push(rows);},error=>{throw error;});
+  await decoding;
+  const row=(await b.load()).patients[0];await b.save('patients',row.id,{...row.body,notas:'FICTICIO REFRESHED'},row);
+  await new Promise((resolve,reject)=>{
+   const timeout=setTimeout(()=>reject(Error('Fresh subscription timeout')),10000);
+   a.watch((kind,rows)=>{if(kind==='patients'&&rows[0]?.body.notas==='FICTICIO REFRESHED'){clearTimeout(timeout);resolve();}},reject);
+  });
+  release();await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(obsolete.length,0,'A subscription replaced by refresh must never publish a delayed snapshot');
+ }finally{release();a.close();b.close();}
 });
 
 test('in-flight account reads cannot publish after session revocation',async()=>{const a=await fixture();const pending=a.load();a.close();await assert.rejects(()=>pending,e=>e.code==='session-changed');});
