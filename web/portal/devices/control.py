@@ -5,7 +5,7 @@ import re
 import secrets
 from copy import deepcopy
 
-from . import store, hand_stock, stock_alerts
+from . import store, hand_stock, stock_alerts, buzzer
 from .domain import integer, require
 
 PROTOCOL = 2
@@ -14,17 +14,19 @@ TERMINAL = {"executed", "error", "expired", "superseded"}
 ORIGINS = {"IDLE", "REMINDER", "REMOTE", "TEST", "BUTTON_TEST", "SAFETY"}
 HEX = re.compile(r"[0-9a-f]{32}\Z")
 BOOT = re.compile(r"[0-9a-f]{16}\Z")
-CODES = {"OK", "REMINDER_ACTIVE", "EXPIRED", "STALE_SEQUENCE", "STORAGE_ERROR", "INVALID_COMMAND", "CLOCK_UNTRUSTED", "TEST_MODE_ACTIVE"}
+CODES = {"OK", "REMINDER_ACTIVE", "EXPIRED", "STALE_SEQUENCE", "STORAGE_ERROR", "INVALID_COMMAND", "CLOCK_UNTRUSTED", "TEST_MODE_ACTIVE", "NO_ACTIVE_REMINDER", "REMINDER_CHANGED"}
 
 
 def command_body(body):
     require(set(body) <= {"requestId", "action", "slot", "parameters", "expiresInMs"}, "Campos de orden no admitidos.")
     require(isinstance(body.get("requestId"), str) and HEX.fullmatch(body["requestId"]), "requestId debe contener 32 caracteres hexadecimales.")
     action, slot, params = body.get("action"), body.get("slot"), body.get("parameters", {})
-    require(action in CAPABILITIES[:4] and isinstance(params, dict), "Acción no admitida.")
+    require(isinstance(action, str) and action in set(CAPABILITIES[:4]) | buzzer.CAPABILITIES and isinstance(params, dict), "Acción no admitida.")
     ttl = body.get("expiresInMs", 45000)
     require(integer(ttl, 5000, 60000), "Caducidad de 5 a 60 segundos.")
-    if action == "SET_LED":
+    if action in buzzer.CAPABILITIES:
+        params = buzzer.parameters(action, slot, params)
+    elif action == "SET_LED":
         require(integer(slot, 1, 4), "Compartimento de 1 a 4.")
         require(set(params) <= {"on", "durationMs"} and type(params.get("on")) is bool, "Indica on como booleano.")
         duration = params.get("durationMs", 30000)
@@ -54,13 +56,15 @@ def effective(command, now):
 
 
 def resource(command):
-    if command["action"] == "SET_LED":
+    if command["action"] in {"SET_LED", "SILENCE_REMINDER"}:
         return "led:" + str(command["slot"])
     return command["action"]
 
 
-def state_body(state):
-    require(isinstance(state, dict) and set(state) == {"leds", "sensors", "buttons", "reminderActive", "ledOrigins", "testModeUntil", "telemetryError"},
+def state_body(state, capabilities=()):
+    fields = {"leds", "sensors", "buttons", "reminderActive", "ledOrigins", "testModeUntil", "telemetryError"}
+    sound = bool(set(capabilities) & buzzer.CAPABILITIES)
+    require(isinstance(state, dict) and set(state) == fields | (buzzer.STATE_FIELDS if sound else set()),
             "Estado de hardware incompleto.")
     for key in ("leds", "reminderActive"):
         require(isinstance(state[key], list) and len(state[key]) == 4 and all(type(v) is bool for v in state[key]), "Se esperan cuatro estados booleanos.")
@@ -69,6 +73,8 @@ def state_body(state):
     require(isinstance(state["ledOrigins"], list) and len(state["ledOrigins"]) == 4 and all(isinstance(v, str) and v in ORIGINS for v in state["ledOrigins"]), "Origen de LED inválido.")
     require(state["testModeUntil"] is None or integer(state["testModeUntil"], 1, 2**53 - 1), "Fin de prueba inválido.")
     require(state["telemetryError"] in (None, "HARDWARE_LOG_FULL", "HARDWARE_STORAGE_ERROR"), "Error de telemetría inválido.")
+    if sound:
+        buzzer.validate_state(state)
     return deepcopy(state)
 
 
@@ -76,8 +82,9 @@ def hardware_body(event, now):
     require(isinstance(event, dict) and set(event) == {"id", "bootId", "sequence", "kind", "slot", "value", "source", "observedAt", "uptimeMs"}, "Evento de hardware inválido.")
     require(isinstance(event["bootId"], str) and BOOT.fullmatch(event["bootId"]), "Arranque inválido.")
     require(integer(event["sequence"], 1, 2**32 - 1) and event["id"] == f"{event['bootId']}-{event['sequence']}", "Identidad de hardware inválida.")
-    require(isinstance(event["kind"], str) and event["kind"] in {"BUTTON_PRESSED", "SENSOR_CHANGED", "LED_CHANGED", "MODE_CHANGED", "HARDWARE_ERROR"}, "Tipo de hardware inválido.")
-    require(integer(event["slot"], 0 if event["kind"] in {"MODE_CHANGED", "HARDWARE_ERROR"} else 1, 4), "Casilla de hardware inválida.")
+    require(isinstance(event["kind"], str) and event["kind"] in {"BUTTON_PRESSED", "SENSOR_CHANGED", "LED_CHANGED", "MODE_CHANGED", "HARDWARE_ERROR", "BUZZER_CHANGED", "REMINDER_SILENCED"}, "Tipo de hardware inválido.")
+    require(integer(event["slot"], 0 if event["kind"] in {"MODE_CHANGED", "HARDWARE_ERROR", "BUZZER_CHANGED"} else 1, 4), "Casilla de hardware inválida.")
+    require(event["kind"] != "BUZZER_CHANGED" or event["slot"] == 0, "El buzzer es compartido.")
     require(type(event["value"]) is bool and isinstance(event["source"], str) and event["source"] in ORIGINS, "Valor u origen inválido.")
     require(event["observedAt"] is None or integer(event["observedAt"], 1, now + 120000), "Hora de hardware inválida.")
     require(integer(event["uptimeMs"], 0, 2**32 - 1), "Tiempo de actividad inválido.")
@@ -91,11 +98,11 @@ def exchange_body(body, now):
     require(isinstance(body["capabilities"], list) and all(isinstance(v, str) for v in body["capabilities"]), "Capacidades no admitidas.")
     capabilities = set(body["capabilities"])
     require(len(body["capabilities"]) == len(capabilities)
-            and set(CAPABILITIES) <= capabilities <= set(CAPABILITIES) | {hand_stock.CAPABILITY}, "Capacidades no admitidas.")
+            and set(CAPABILITIES) <= capabilities <= set(CAPABILITIES) | {hand_stock.CAPABILITY} | buzzer.CAPABILITIES, "Capacidades no admitidas.")
     require(all(isinstance(body[k], str) and BOOT.fullmatch(body[k]) for k in ("bootId", "sessionId")), "Sesión de equipo inválida.")
     require(integer(body["reportSequence"], 1, 2**32 - 1) and integer(body["uptimeMs"], 0, 2**32 - 1), "Secuencia de informe inválida.")
     result = deepcopy(body)
-    result["state"] = state_body(body["state"])
+    result["state"] = state_body(body["state"], capabilities)
     require(isinstance(body["acks"], list) and len(body["acks"]) <= 8, "Máximo ocho confirmaciones.")
     for ack in body["acks"]:
         require(isinstance(ack, dict) and set(ack) == {"id", "sequence", "status", "code"}, "Confirmación inválida.")
@@ -156,6 +163,8 @@ def create_command(device_id, uid, body):
             require(previous["fingerprint"] == fingerprint, "requestId ya se usó con otro contenido o usuario.", 409)
             return {"command": effective(previous, now), "duplicate": True}
         require(runtime.get("protocol") == PROTOCOL and request["action"] in runtime.get("capabilities", []), "Este firmware todavía no admite control remoto. Actualízalo con Luis.", 409)
+        if request["action"] in buzzer.CAPABILITIES:
+            buzzer.validate_target(runtime, request, now)
         window = now // 60000
         count = runtime.get("commandWindowCount", 0) if runtime.get("commandWindow") == window else 0
         require(count < 30, "Máximo treinta órdenes por minuto y equipo. Espera antes de reintentar.", 429)
@@ -174,8 +183,8 @@ def create_command(device_id, uid, body):
                 tx.set(device_ref.collection("commands").document(old["id"]), old)
         recent.append(command)
         desired = deepcopy(runtime.get("desired", {}))
-        if command["action"] == "SET_LED":
-            desired[str(command["slot"])] = {"on": command["parameters"]["on"], "commandId": command["id"], "sequence": sequence, "requestedAt": now, "expiresAt": command["expiresAt"]}
+        if command["action"] in {"SET_LED", "SILENCE_REMINDER"}:
+            desired[str(command["slot"])] = {"on": command["parameters"].get("on", False), "commandId": command["id"], "sequence": sequence, "requestedAt": now, "expiresAt": command["expiresAt"]}
         runtime.update(nextSequence=sequence, commandWindow=window, commandWindowCount=count + 1,
                        recentCommands=bounded_recent(recent), desired=desired)
         tx.create(command_ref, command)
@@ -235,6 +244,9 @@ def exchange(device_id, secret, body):
             by_id[ack["id"]] = command
             acknowledged.append(ack["id"])
         recent = [by_id[c["id"]] for c in recent]
+        if message["reportSequence"] > runtime.get("reportSequence", 0) and set(message["capabilities"]) & buzzer.CAPABILITIES:
+            for command in recent:
+                buzzer.cancel_changed_occurrence(command, message["state"], now)
         for command in recent:
             # A lost/late ACK can never resurrect an expired or superseded command.
             old = next((c for c in runtime.get("recentCommands", []) if c["id"] == command["id"]), None)

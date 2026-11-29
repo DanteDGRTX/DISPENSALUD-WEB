@@ -1,10 +1,10 @@
 #pragma once
 #include <Arduino.h>
 #include <LittleFS.h>
+#include "ReminderPolicy.h"
 
 constexpr uint16_t MAX_PLAN = 192, MAX_LEDGER = 384;
 constexpr uint32_t MAX_EVENTS = 4096;
-enum EventKind : uint8_t { ALERT = 1, SILENCED = 2, ACCESS = 4, MISSED = 8 };
 struct PlanRow {
   char id[65], label[33], person[33];
   int64_t at;
