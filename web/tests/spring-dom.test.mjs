@@ -37,7 +37,7 @@ test('MVC DOM actions load, submit and refresh using the active Bearer without c
     assert.equal(requests[1].options.body.get('nombre'),'FICTICIO EDITADO');
     root.querySelector('[data-spring-refresh]').dispatchEvent(new window.Event('click',{bubbles:true}));
     await idle(client);
-    client.remoteChanged();await idle(client);
+    root.querySelector('details').open=false;client.remoteChanged();await idle(client);
     assert.equal(requests.length,4);
     for(const {options} of requests){
       assert.equal(options.headers.Authorization,'Bearer test-token');
@@ -47,6 +47,24 @@ test('MVC DOM actions load, submit and refresh using the active Bearer without c
   }finally{
     client.close();Object.assign(globalThis,saved);window.close();
   }
+});
+
+test('a patient refresh arriving after opening a confirmation preserves that action and restores controls',async()=>{
+  const window=new Window(),saved={document:globalThis.document,FormData:globalThis.FormData,fetch:globalThis.fetch};
+  Object.assign(globalThis,{document:window.document,FormData:window.FormData});
+  const root=document.createElement('main');document.body.append(root);
+  const markup='<details><summary>Dar de baja</summary><form data-spring-path="patients/delete"><input type="checkbox" required><button>Confirmar baja</button></form></details>';
+  let resolveRefresh,count=0;const client=new SpringWorkspace({currentUser:{uid:'a',emailVerified:true,getIdToken:async()=>'test-token'}},'a');
+  globalThis.fetch=async()=>{count++;if(count===1)return {status:200,headers:{get:()=> 'text/html'},text:async()=>markup};return new Promise(resolve=>{resolveRefresh=resolve;});};
+  try{
+    client.mount(root);await idle(client);client.remoteChanged();await tick();
+    const confirmation=root.querySelector('details'),checkbox=root.querySelector('input');
+    root.querySelector('summary').dispatchEvent(new window.Event('click',{bubbles:true}));confirmation.open=true;
+    resolveRefresh({status:200,headers:{get:()=> 'text/html'},text:async()=>markup});await idle(client);
+    assert.equal(root.querySelector('details'),confirmation);assert(confirmation.open);assert.equal(checkbox.disabled,false);
+    assert.match(root.textContent,/Tu acción se conserva/);
+    client.remoteChanged();await tick();assert.equal(count,2,'An open confirmation must not be replaced by another automatic fetch');
+  }finally{client.close();Object.assign(globalThis,saved);await window.happyDOM.close();}
 });
 
 test('unexpected asynchronous MVC errors are visible and cannot overwrite a revoked workspace',async()=>{

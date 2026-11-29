@@ -3,7 +3,7 @@ export class SpringWorkspace {
   constructor(auth, uid, onUpdated=()=>{}) {
     this.auth=auth; this.uid=uid; this.onUpdated=onUpdated; this.active=true;
     this.busy=false; this.dirty=false; this.root=null; this.controller=null;
-    this.html=''; this.loaded=0; this.generation=0;
+    this.html=''; this.loaded=0; this.generation=0;this.intentVersion=0;
   }
   check() {
     if(!this.active || this.auth.currentUser?.uid!==this.uid || !this.auth.currentUser?.emailVerified)
@@ -22,6 +22,7 @@ export class SpringWorkspace {
         const query=event.target.value.toLocaleLowerCase('es');
         root.querySelectorAll('[data-spring-patient]').forEach(card=>card.hidden=!card.querySelector('h2').textContent.toLocaleLowerCase('es').includes(query));
       }else if(event.target.closest('form[data-spring-path]')){
+        this.intentVersion++;
         this.dirty=true;event.target.closest('form').dataset.springDirty='1';
       }
     });
@@ -32,6 +33,7 @@ export class SpringWorkspace {
       this.requestLoad(form.dataset.springPath,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body});
     });
     root.addEventListener('click',event=>{
+      if(event.target.closest('summary')?.closest('details')?.querySelector('form[data-spring-path]'))this.intentVersion++;
       if(event.target.closest('[data-spring-refresh]')&&!this.busy){
         if(this.dirty&&!globalThis.confirm('Actualizar descartará los campos sin guardar. ¿Deseas continuar?'))return;
         this.requestLoad();
@@ -42,6 +44,7 @@ export class SpringWorkspace {
   remoteChanged(){
     if(!this.root?.isConnected||this.busy)return;
     if(this.dirty){this.message('Hay cambios remotos. Tu borrador se conserva; revisa la versión actual antes de guardar.');return;}
+    if([...this.root.querySelectorAll('details[open]')].some(node=>node.querySelector('form[data-spring-path]'))){this.message('Hay cambios remotos. Tu acción se conserva; termina de revisarla o pulsa Actualizar.');return;}
     this.requestLoad();
   }
   requestLoad(path,options){
@@ -60,6 +63,7 @@ export class SpringWorkspace {
     if(allowed[path] !== (options.method??'GET'))throw Error('Operación inválida.');
     let root=this.root;
     const ticket=++this.generation;
+    const intent=this.intentVersion;
     const drafts=path==='supervision'?[...root.querySelectorAll('form[data-spring-path="patients"][data-spring-dirty]')]
       .map(form=>Object.fromEntries(new FormData(form))):[];
     this.busy=true;
@@ -76,6 +80,7 @@ export class SpringWorkspace {
       if(type.startsWith('text/html') && [200,409,422,503].includes(response.status)){
         const html=await response.text();this.check();
         root=this.root;if(ticket!==this.generation || !root?.isConnected)return;
+        if(path==='workspace'&&intent!==this.intentVersion){this.message('Hay cambios remotos. Tu acción se conserva; termina de revisarla o pulsa Actualizar.');return;}
         this.html=html;this.loaded=Date.now();root.innerHTML=html;
         this.dirty=response.status!==200;
         if(path==='patients'&&this.dirty){const draft=root.querySelector('[data-spring-create] form');if(draft)draft.dataset.springDirty='1';}
