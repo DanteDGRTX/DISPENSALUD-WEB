@@ -2,6 +2,17 @@
 
 Aplicación web y Android para organizar tratamientos y consultar un pastillero de cuatro casillas con ESP32 DevKit V1.
 
+Repositorio oficial de entrega: [DanteDGRTX/DISPENSALUD-WEB](https://github.com/DanteDGRTX/DISPENSALUD-WEB), público y con `main` como rama predeterminada.
+Web publicada: [www.dispensalud.site](https://www.dispensalud.site/).
+Administración Django: [administracion](https://www.dispensalud.site/administracion/), con cuenta administrativa privada distinta del login Firebase.
+
+El cierre técnico del 29/11/2026 acredita el software requerido por Desarrollo
+de Aplicaciones Empresariales y Desarrollo de Aplicaciones Web. El código
+ejecutable evaluado y desplegado es `de4a218`; el PR #3 lo integra en `main`.
+Los cambios posteriores de estos documentos no cambian ese código. Informe,
+PPT, diagramas, Gantt, Drive, videos y sustentación constituyen la fase académica
+posterior y no se presentan como entregados.
+
 El retiro es manual. Los sensores registran acceso; el stock del equipo es una
 estimación y sus eventos no confirman ingesta.
 
@@ -95,6 +106,15 @@ Jenkins y GitHub Actions ejecutan estos mismos pasos. `RUN_SONAR=false` no
 acredita SonarQube. No se inventa un umbral de rúbrica ni se confunde cobertura
 unitaria con cobertura de los recorridos de navegador.
 
+Base verificada de este cierre: Jenkins #17, 309 pruebas aprobadas sin fallos ni
+omisiones; GitHub Actions [push](https://github.com/DanteDGRTX/DISPENSALUD-WEB/actions/runs/46275312184)
+y [PR](https://github.com/DanteDGRTX/DISPENSALUD-WEB/actions/runs/46275316776)
+aprobados sobre `de4a218`. SonarQube: gate OK, 88 % de cobertura nueva y 60,2 %
+global, cero incidencias abiertas. La aceptación pública del 29/11 verificó
+login, aislamiento, CRUD React/DRF/ORM persistido, Spring y agentes. La prueba
+de carga local autenticada usó 10 usuarios durante 30 segundos: 6.408 solicitudes,
+cero errores y p95 de 33,49 ms; no es una medida de capacidad de AWS.
+
 Para repetir la aceptación conjunta, construya Android y abra un AVD de pruebas
 aislado. Deje libres 8005, 8091, 8092, 8089 y 9098; el runner inicia y detiene sus
 propios servicios. `emulator-5560` debe ser el número del AVD de pruebas activo.
@@ -147,20 +167,28 @@ Con la preparación revisada, `Aws-Manual.ps1 -Paso Activar` aplica la actualiza
 con respaldo; `-Paso Revertir` recupera la release y su estado previo. Conserve
 los registros por SHA y no restaure datos reales manualmente sobre otra release.
 
-La revisión de Android del 26/11/2026 activó la release `cps-ai-134f7b5d0fe6`
-con respaldo y comprobación HTTPS. Añade el resumen IA sin cambios destructivos
-de datos. La clave del proveedor y la identidad privada Firestore permanecen
-en la configuración del servidor. El contrato está en `docs/CONTRATOS_API.md`.
+La release activa verificada el 29/11/2026 es `cps-ai-44067e793aa6`, con código
+ejecutable `de4a218`, respaldo, 101 archivos de runtime contrastados por hash,
+migraciones del inventario y comprobación HTTPS. Django, Spring portal y
+supervisión están administrados por systemd y nginx publica HTTPS. Los datos
+del ORM sobrevivieron al reinicio del despliegue. La clave del proveedor y la
+identidad privada Firestore permanecen en la configuración del servidor.
+El contrato está en `docs/CONTRATOS_API.md`.
 El ESP32 debe configurarse y verificarse con Luis: Wi-Fi, ID/clave, pines,
 polaridad, sensores, botones, LEDs, buzzer y LCD. Compilar no acredita el circuito.
+El control remoto del sonido aún necesita ampliar la API y el firmware; no se
+presenta como función disponible. Las cuatro luces, el inventario estimado y
+los eventos sí tienen contrato publicado. El acceso real al Django Admin,
+sus cuatro modelos, búsqueda y filtros se verificaron por HTTPS el 29/11/2026;
+sus credenciales permanecen fuera de Git.
 
 Contratos: [API e integración](docs/CONTRATOS_API.md),
 [ESP32](docs/ESP32_API.md), [fotos](docs/FOTOS_PRIVADAS_CONTRATO.md).
 Evidencia y límites por curso: [matriz de cumplimiento](docs/CUMPLIMIENTO.md).
 
-La auditoría del 26/11/2026 distingue los destinos Git: `origin` es el repositorio
-público de Luis (`luisgustavosalcedo53-sys/dispensalud-proyect`); `personal` es
-`DanteDGRTX/DISPENSALUD-WEB`, privado. Sus ramas de entrega están atrasadas
-respecto de la implementación local auditada. No intercambie esos destinos al
-publicar. Pruebas y Sonar aprobados local/remotamente no acreditan un push,
-revisión de compañeros ni ejecución de Jenkins; esos pendientes están en la matriz.
+La entrega y su CI utilizan exclusivamente `DanteDGRTX/DISPENSALUD-WEB`.
+`origin` apunta a este repositorio; `personal` es un alias del mismo destino.
+Jenkins sigue `main`, y GitHub Actions comprueba los push y PR configurados.
+El PR #3 integra la implementación preservando sus commits. La integración
+autorizada no se atribuye a una revisión humana de un compañero. La matriz y
+el reporte de calidad separan este cierre técnico de la fase académica posterior.
