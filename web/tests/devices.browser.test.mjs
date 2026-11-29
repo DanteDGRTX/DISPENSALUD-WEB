@@ -88,7 +88,7 @@ test('four-slot web/API/Firestore sync, event deduplication and account isolatio
     await expect(page.locator('[data-control-slot="1"] .slot-balance')).toContainText('3');
     await expect(page.locator('.dispenser-model')).toHaveAttribute('data-model-state','ready');
     const canvas=await page.locator('.dispenser-model canvas').boundingBox();
-    await page.mouse.click(canvas.x+canvas.width*.40,canvas.y+canvas.height*.83);
+    await page.locator('.dispenser-model canvas').click({position:{x:canvas.width*.40,y:canvas.height*.83}});
     await expect(page.locator('[data-control-slot="1"]')).toContainText('Última solicitud: Encender');
     await expect(page.locator('[data-control-slot="1"]')).toContainText('equipo informa apagada');
     await expect(page.getByRole('heading',{name:'Actividad reciente del equipo'})).toBeVisible();
