@@ -27,7 +27,7 @@ function updateSlot(picture,data,slot,{ready,busy,online}){
     const output=data?.reported?.leds?.[slot-1],desired=data?.desired?.[String(slot)];
     const command=desired?data.commands?.find(row=>row.id===desired.commandId):null;
     const pending=!!command&&['pending','received'].includes(command.status);
-    const requestOn=!(pending?desired.on:output===true);
+    const requestOn = !(pending ? desired.on : output === true);
     const button=picture.querySelector(`[data-picture-slot="${slot}"]`);
     const label=output===true?'encendida informada':output===false?'apagada informada':'sin estado informado';
     button.disabled=busy||!ready;
