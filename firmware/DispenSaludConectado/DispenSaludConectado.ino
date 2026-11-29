@@ -36,6 +36,9 @@ QueueHandle_t controlReports,controlResponses;
 std::atomic<bool> controlWanted(false),controlUrgent(false),resetControl(false);
 RemoteControl remoteControl;
 bool reportedLeds[4]={},reminderActive[4]={},testModeReported=false;
+char activeOccurrenceIds[4][65]={};
+bool reminderSilenced[4]={},audibleSlots[4]={},buzzerActive=false,buzzerOutput=false;
+OutputOrigin buzzerOrigin=ORIGIN_IDLE;
 OutputOrigin reportedOrigins[4]={};
 struct CommandAck { char id[33];uint64_t sequence;ControlResult result; };
 CommandAck controlAcks[8]={};uint8_t controlAckCount=0;
@@ -52,10 +55,10 @@ const char *originName(OutputOrigin origin) {
   const char *names[]={"IDLE","REMINDER","REMOTE","TEST","BUTTON_TEST","SAFETY"};return names[origin];
 }
 const char *hardwareName(HardwareKind kind) {
-  const char *names[]={"BUTTON_PRESSED","SENSOR_CHANGED","LED_CHANGED","MODE_CHANGED","HARDWARE_ERROR"};return names[kind];
+  const char *names[]={"BUTTON_PRESSED","SENSOR_CHANGED","LED_CHANGED","MODE_CHANGED","HARDWARE_ERROR","BUZZER_CHANGED","REMINDER_SILENCED"};return names[kind];
 }
 const char *resultName(ControlResult result) {
-  const char *names[]={"OK","REMINDER_ACTIVE","EXPIRED","STALE_SEQUENCE","STORAGE_ERROR","INVALID_COMMAND","CLOCK_UNTRUSTED","TEST_MODE_ACTIVE"};return names[result];
+  const char *names[]={"OK","REMINDER_ACTIVE","EXPIRED","STALE_SEQUENCE","STORAGE_ERROR","INVALID_COMMAND","CLOCK_UNTRUSTED","TEST_MODE_ACTIVE","NO_ACTIVE_REMINDER","REMINDER_CHANGED"};return names[result];
 }
 void recordHardware(HardwareKind kind,uint8_t slot,bool value,OutputOrigin origin) {
   HardwareRecord event={};strlcpy(event.bootId,bootId,sizeof(event.bootId));
@@ -80,9 +83,15 @@ void makeControlReport() {
   bool low[4];xSemaphoreTake(configLock,portMAX_DELAY);for(uint8_t i=0;i<4;i++)low[i]=cfg.activeLow[i];xSemaphoreGive(configLock);
   for(uint8_t i=0;i<4;i++) {
     state["leds"][i]=reportedLeds[i];state["reminderActive"][i]=reminderActive[i];state["ledOrigins"][i]=originName(reportedOrigins[i]);
+    if(activeOccurrenceIds[i][0])state["activeOccurrences"][i]=activeOccurrenceIds[i];else state["activeOccurrences"][i]=nullptr;
+    state["reminderSilenced"][i]=reminderSilenced[i];
     if(sensors[i].ready())state["sensors"][i]=sensors[i].value()!=low[i];else state["sensors"][i]=nullptr;
     if(buttons[i].ready())state["buttons"][i]=buttons[i].value();else state["buttons"][i]=nullptr;
   }
+  auto sound=state["buzzer"].to<JsonObject>();
+  sound["active"]=buzzerActive;sound["output"]=buzzerOutput;sound["source"]=originName(buzzerOrigin);
+  for(uint8_t i=0;i<4;i++)sound["activeSlots"][i]=audibleSlots[i];
+  if(remoteControl.buzzerTesting(millis())&&epochMs())sound["testUntil"]=epochMs()+remoteControl.buzzerRemaining(millis());else sound["testUntil"]=nullptr;
   if(remoteControl.testing(millis())&&epochMs())state["testModeUntil"]=epochMs()+remoteControl.remaining(millis());else state["testModeUntil"]=nullptr;
   if(!hardwareHealthy)state["telemetryError"]="HARDWARE_STORAGE_ERROR";
   else if(hardwareFull)state["telemetryError"]="HARDWARE_LOG_FULL";else state["telemetryError"]=nullptr;
@@ -132,16 +141,28 @@ void applyControlResponse(const String &response) {
     if(action=="SET_LED")command.action=SET_LED_COMMAND;
     else if(action=="GET_STATUS")command.action=STATUS_COMMAND;
     else if(action=="LED_TEST")command.action=LED_TEST_COMMAND;
-    else if(action=="TEST_MODE")command.action=TEST_MODE_COMMAND;else valid=false;
+    else if(action=="TEST_MODE")command.action=TEST_MODE_COMMAND;
+    else if(action=="SILENCE_REMINDER")command.action=SILENCE_COMMAND;
+    else if(action=="BUZZER_TEST")command.action=BUZZER_TEST_COMMAND;else valid=false;
     command.slot=row["slot"]|0;command.on=row["parameters"]["on"]|false;command.enabled=row["parameters"]["enabled"]|false;
     command.duration=row["parameters"]["durationMs"]|uint32_t(0);
     if(command.action==SET_LED_COMMAND)valid&=row["slot"].is<uint8_t>()&&row["parameters"]["on"].is<bool>()&&row["parameters"]["durationMs"].is<uint32_t>();
     if(command.action==LED_TEST_COMMAND||command.action==TEST_MODE_COMMAND)valid&=row["parameters"]["durationMs"].is<uint32_t>();
     if(command.action==TEST_MODE_COMMAND)valid&=row["parameters"]["enabled"].is<bool>();
+    if(command.action==BUZZER_TEST_COMMAND)valid&=row["parameters"]["durationMs"].is<uint32_t>();
+    if(command.action==SILENCE_COMMAND){
+      valid&=row["slot"].is<uint8_t>()&&row["parameters"]["occurrenceId"].is<const char*>();
+      String occurrence=row["parameters"]["occurrenceId"]|"";valid&=occurrence.length()==64;
+      strlcpy(command.occurrenceId,occurrence.c_str(),sizeof(command.occurrenceId));
+    }
     ControlResult result=valid?remoteControl.check(command,reminderActive,millis(),epochMs()):RESULT_INVALID;
     if(result!=RESULT_STALE) {
       if(!storageHealthy||preferences.putULong64("controlSeq",command.sequence)!=8)result=RESULT_STORAGE;
-      else {remoteControl.floor(command.sequence);if(result==RESULT_OK)remoteControl.apply(command,millis(),epochMs());}
+      else {
+        remoteControl.floor(command.sequence);
+        if(result==RESULT_OK&&command.action==SILENCE_COMMAND)result=silenceCurrentReminder(command);
+        if(result==RESULT_OK)remoteControl.apply(command,millis(),epochMs());
+      }
     }
     auto &ack=controlAcks[controlAckCount++];strlcpy(ack.id,id.c_str(),sizeof(ack.id));ack.sequence=command.sequence;ack.result=result;
     trackTestMode(ORIGIN_REMOTE);controlUrgent.store(true);
@@ -311,10 +332,10 @@ void networkTask(void *) {
     if(waitingReport&&xQueueReceive(controlReports,&report,0)==pdTRUE) {
       JsonDocument doc;bool valid=!deserializeJson(doc,*report);delete report;waitingReport=false;
       if(valid) {
-        doc["protocol"]=2;doc["firmware"]="2.1.0-hand-stock";doc["bootId"]=bootId;doc["sessionId"]=sessionId;
+        doc["protocol"]=2;doc["firmware"]="2.2.0-buzzer";doc["bootId"]=bootId;doc["sessionId"]=sessionId;
         doc["reportSequence"]=++reportSequence;doc["uptimeMs"]=millis();
         auto capabilities=doc["capabilities"].to<JsonArray>();
-        for(const char *cap:{"SET_LED","GET_STATUS","LED_TEST","TEST_MODE","HARDWARE_EVENTS","HAND_ACCESS_ESTIMATE"})capabilities.add(cap);
+        for(const char *cap:{"SET_LED","GET_STATUS","LED_TEST","TEST_MODE","HARDWARE_EVENTS","HAND_ACCESS_ESTIMATE","SILENCE_REMINDER","BUZZER_TEST"})capabilities.add(cap);
         if(reportSequence==1)doc["acks"].to<JsonArray>();
         String payload,response;serializeJson(doc,payload);int status=https(config,"exchange/",&payload,response);lastHttp.store(status);
         JsonDocument check;
@@ -400,6 +421,30 @@ bool applyPlan(const String &response) {
   pruneLedger(epochMs());
   return saveState();
 }
+ControlResult silenceCurrentReminder(const RemoteCommand &command) {
+  const uint8_t index=command.slot-1;
+  ControlResult target=remoteControl.reminderTarget(command,activeOccurrenceIds[index]);
+  if(target!=RESULT_OK)return target;
+  const int64_t epoch=epochMs();
+  PlanRow *plan=nullptr;
+  for(uint16_t i=0;i<disk.count;i++)if(disk.plan[i].slot==command.slot&&!strcmp(disk.plan[i].id,command.occurrenceId))plan=&disk.plan[i];
+  if(!plan||!epoch||epoch<plan->at||epoch-plan->at>LATE_MS)return RESULT_NO_REMINDER;
+  // Recheck the schedule at execution time, not the time of the last report.
+  for(uint16_t i=0;i<disk.count;i++)if(disk.plan[i].slot==command.slot&&disk.plan[i].at>plan->at&&disk.plan[i].at<=epoch)return RESULT_REMINDER_CHANGED;
+  auto *row=ledger(plan->id,plan->at);
+  if(!row||!(row->flags&ALERT)||(row->flags&ACCESS))return RESULT_NO_REMINDER;
+  if(row->flags&SILENCED)return RESULT_OK;
+  if(!record(*plan,SILENCED))return RESULT_STORAGE;
+  recordHardware(HW_SILENCED,command.slot,true,ORIGIN_REMOTE);
+  return RESULT_OK;
+}
+void updateReminderState(uint8_t index,PlanRow *plan) {
+  auto *row=plan?ledger(plan->id,plan->at):nullptr;
+  const bool available=row&&!(row->flags&ACCESS);
+  if(available)strlcpy(activeOccurrenceIds[index],plan->id,sizeof(activeOccurrenceIds[index]));else activeOccurrenceIds[index][0]=0;
+  reminderSilenced[index]=available&&(row->flags&SILENCED);
+  reminderActive[index]=available&&!reminderSilenced[index];
+}
 void sensorsAndAlerts() {
   const uint32_t now=millis();const int64_t epoch=epochMs();
   PlanRow *active[4]={};
@@ -424,13 +469,13 @@ void sensorsAndAlerts() {
     if(!superseded&&(!active[slot]||active[slot]->at<plan.at))active[slot]=&plan;
   }
   bool sound=false;
-  for(uint8_t i=0;i<4;i++)reminderActive[i]=active[i]!=nullptr;
+  for(uint8_t i=0;i<4;i++){updateReminderState(i,active[i]);audibleSlots[i]=false;}
   remoteControl.reconcile(reminderActive,now);trackTestMode(ORIGIN_REMINDER);
   for(uint8_t i=0;i<4;i++){
     PlanRow *plan=active[i];
     bool press=buttons[i].ready()&&buttons[i].value();
     bool edge=press&&!buttonDown[i];buttonDown[i]=press;
-    if(edge){recordHardware(HW_BUTTON,i+1,true,remoteControl.testing(now)?ORIGIN_BUTTON_TEST:ORIGIN_IDLE);if(!plan)remoteControl.button(i,now);}
+    if(edge){recordHardware(HW_BUTTON,i+1,true,remoteControl.testing(now)?ORIGIN_BUTTON_TEST:ORIGIN_IDLE);if(!reminderActive[i])remoteControl.button(i,now);}
     if(!plan){outputLed(i,remoteControl.output(i,now),remoteControl.origin(i,now));candidateId[i][0]=0;armed[i]=false;quietSince[i]=0;continue;}
     if(strcmp(candidateId[i],plan->id)){
       strlcpy(candidateId[i],plan->id,sizeof(candidateId[i]));armed[i]=false;quietSince[i]=0;startedAt[i]=now;
@@ -438,7 +483,8 @@ void sensorsAndAlerts() {
     auto *row=ledger(plan->id,plan->at);
     bool expired=epoch ? epoch-plan->at>=ALERT_MS : uint32_t(now-startedAt[i])>=ALERT_MS;
     if(expired&&!(row->flags&MISSED))record(*plan,MISSED);
-    if(edge&&!(row->flags&SILENCED))record(*plan,SILENCED);
+    if(edge&&!(row->flags&SILENCED)&&record(*plan,SILENCED))recordHardware(HW_SILENCED,i+1,true,ORIGIN_REMINDER);
+    updateReminderState(i,plan);
     const bool stable=sensors[i].settled(now);
     const bool detecting=stable&&(sensors[i].value()!=low[i]); // LOW if activeLow=true.
     if(stable&&!detecting){
@@ -446,12 +492,20 @@ void sensorsAndAlerts() {
       if(uint32_t(now-quietSince[i])>=500)armed[i]=true;
     }else if(!stable)quietSince[i]=0;
     if(detecting&&armed[i]){
-      if(record(*plan,ACCESS)){armed[i]=false;outputLed(i,false,ORIGIN_REMINDER);continue;}
+      if(record(*plan,ACCESS)){armed[i]=false;updateReminderState(i,plan);outputLed(i,false,ORIGIN_REMINDER);continue;}
     }
-    outputLed(i,(row->flags&MISSED)?(now/700)%2:HIGH,ORIGIN_REMINDER);
-    if(!(row->flags&(SILENCED|MISSED|ACCESS)))sound=true;
+    outputLed(i,reminderActive[i]?reminderVisible(row->flags,now):remoteControl.output(i,now),
+              reminderActive[i]?ORIGIN_REMINDER:remoteControl.origin(i,now));
+    audibleSlots[i]=storageHealthy&&reminderAudible(row->flags);
+    sound|=audibleSlots[i];
   }
-  digitalWrite(BUZZER_PIN,storageHealthy&&sound&&(now/500)%2);
+  const bool testing=storageHealthy&&!sound&&remoteControl.buzzerTesting(now);
+  const bool sounding=storageHealthy&&(sound||testing);
+  const OutputOrigin origin=!storageHealthy?ORIGIN_SAFETY:sound?ORIGIN_REMINDER:testing?ORIGIN_TEST:ORIGIN_IDLE;
+  buzzerOutput=sounding&&(testing||(now/500)%2);
+  digitalWrite(BUZZER_PIN,buzzerOutput?HIGH:LOW);
+  if(sounding!=buzzerActive||origin!=buzzerOrigin)recordHardware(HW_BUZZER,0,sounding,origin);
+  buzzerActive=sounding;buzzerOrigin=origin;
 }
 void screen() {
   if(uint32_t(millis()-lastScreen)<500)return;lastScreen=millis();

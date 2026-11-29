@@ -3,7 +3,7 @@
 #include <LittleFS.h>
 #include <Preferences.h>
 
-enum HardwareKind : uint8_t { HW_BUTTON, HW_SENSOR, HW_LED, HW_MODE, HW_ERROR };
+enum HardwareKind : uint8_t { HW_BUTTON, HW_SENSOR, HW_LED, HW_MODE, HW_ERROR, HW_BUZZER, HW_SILENCED };
 struct HardwareRecord {
   char bootId[17];
   uint32_t sequence,uptime;
